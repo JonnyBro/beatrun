@@ -6,7 +6,13 @@
 
 [**Join our Discord Community!**](https://discord.gg/93Psubbgsg)
 
-> *[Русский | Russian](./README.ru.md)*
+*[Русский | Russian](./README.ru.md)*
+
+> [!IMPORTANT]
+> I (@JonnyBro) want to clarify that (somewhat) recent courses menu UI was made with the help of AI (Claude).\
+> I just want to let people know that I do know how to code and the AI just helped me do that in a couple of days, instead of weeks/months. I did read the code that was produced and did change it heavily.\
+> If you don't like the usage of AI I suggest you to either not play this addon or make your own fork and remove the UI code.\
+> All other code was (and still is) maintained by real people.
 
 ---
 
@@ -14,7 +20,7 @@
 
 Beatrun is an **infamous parkour gamemode for Garry's Mod**, now fully open-sourced and maintained by the community.
 
-> [!WARNING]
+> [!NOTE]
 > This repository contains **optional** modules for showing custom statuses in Discord and Steam.\
 > They are not required for Beatrun to work.
 >
