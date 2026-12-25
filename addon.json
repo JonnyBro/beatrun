@@ -1,17 +1,15 @@
 {
 	"title": "Beatrun",
 	"type": "gamemode",
-	"tags": [
-		"fun",
-		"realism"
-	],
+	"tags": ["fun", "realism"],
 	"ignore": [
 		".git/*",
 		".github/*",
-		".vscode/*",
+		".zed/*",
 		".gitignore",
 		".gitattributes",
 		".glualint.json",
+		".gluarc.json",
 		"README*.md",
 		"LICENSE"
 	]

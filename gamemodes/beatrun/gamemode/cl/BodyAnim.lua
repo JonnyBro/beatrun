@@ -555,6 +555,7 @@ function StartBodyAnim(animtable)
 		BodyAnimWEPMDL:SetSkin(wpn:GetSkin())
 
 		if weapons.IsBasedOn(wpn:GetClass(), "mg_base") and wpn.WorldModelOffsets then
+			if not mw_utils then return end
 
 			local bone = mw_utils.LookupBoneCached(BodyAnimWEPMDL, wpn.WorldModelOffsets.Bone)
 			if (bone ~= nil and bone > 0) then

@@ -769,6 +769,51 @@ local function UrlEncode(str)
 	return string.gsub(str, "[^%w%-_%.~]", function(c) return string.format("%%%02X", string.byte(c)) end)
 end
 
+local function GetRunSettings()
+	return {
+		purist = GetConVar("Beatrun_PuristMode"):GetBool() or GetConVar("Beatrun_PuristModeForce"):GetBool(),
+		puristWallrun = GetConVar("Beatrun_PuristWallrun"):GetBool(),
+		kickGlitch = GetConVar("Beatrun_KickGlitch"):GetInt(),
+		speedLimit = GetConVar("Beatrun_SpeedLimit"):GetInt(),
+		gravity = math.Round(GetConVar("sv_gravity"):GetFloat(), 2),
+		airAccelerate = math.Round(GetConVar("sv_airaccelerate"):GetFloat(), 2),
+		overdrive = not GetConVar("Beatrun_DisableOverdrive"):GetBool(),
+		rollSpeedLoss = GetConVar("Beatrun_RollSpeedLoss"):GetBool(),
+		dropkick = GetConVar("Beatrun_Dropkick"):GetBool(),
+		quakeJump = GetConVar("Beatrun_QuakeJump"):GetBool(),
+		sideStep = GetConVar("Beatrun_SideStep"):GetBool(),
+		totsugeki = GetConVar("Beatrun_Totsugeki"):GetBool(),
+		totsugekiSpam = GetConVar("Beatrun_TotsugekiSpam"):GetBool(),
+		totsugekiHeading = GetConVar("Beatrun_TotsugekiHeading"):GetBool(),
+		totsugekiDir = GetConVar("Beatrun_TotsugekiDir"):GetBool(),
+		quickturnGround = GetConVar("Beatrun_QuickturnGround"):GetBool()
+	}
+end
+
+local runSettings, runSettingsStart
+
+local function TrackRunSettings()
+	local settings = GetRunSettings()
+
+	if runSettingsStart ~= Course_StartTime then
+		runSettingsStart = Course_StartTime
+		runSettings = settings
+
+		return
+	end
+
+	for k, v in pairs(settings) do
+		if runSettings[k] ~= v then runSettings.changed = true end
+	end
+end
+
+-- Convars can be switched in the middle of a run, so checking them only at the finish is not enough
+timer.Create("BeatrunRunSettings", 0.5, 0, function()
+	if Course_Name == "" or CheckpointNumber == -1 or CurTime() < Course_StartTime then return end
+
+	TrackRunSettings()
+end)
+
 function Beatrun_SubmitCourseRecord(time, splits)
 	if not submitRecords:GetBool() then return end
 	if Course_Name == "" or not Course_ID or Course_ID == "" then return end
@@ -779,6 +824,8 @@ function Beatrun_SubmitCourseRecord(time, splits)
 
 	if GetConVar("sv_cheats"):GetBool() then return end
 
+	TrackRunSettings()
+
 	local headers = {
 		authorization = token,
 		hash = Course_ID,
@@ -787,7 +834,8 @@ function Beatrun_SubmitCourseRecord(time, splits)
 
 	http.Post(SiteUrl() .. "/api/courses/records", {
 		time = tostring(time),
-		splits = util.TableToJSON(splits)
+		splits = util.TableToJSON(splits),
+		settings = util.TableToJSON(runSettings)
 	}, function(body, _, _, code)
 		if code == 404 then return end -- Course is not in the database
 

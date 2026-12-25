@@ -1,0 +1,14 @@
+{
+	"$schema": "https://raw.githubusercontent.com/Pollux12/gmod-glua-ls/main/crates/glua_code_analysis/resources/schema.json",
+	"diagnostics": {
+		"disable": ["need-check-nil"],
+		"enable": true,
+		"enables": [],
+		"globals": [],
+		"globalsRegex": [],
+		"severity": {}
+	},
+	"workspace": {
+		"ignoreGlobs": ["**/TrainingData/**"]
+	}
+}
