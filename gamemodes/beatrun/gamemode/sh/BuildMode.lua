@@ -541,7 +541,7 @@ if SERVER then
 	util.AddNetworkString("BuildMode_Undone")
 	util.AddNetworkString("BuildMode_ToggleAI")
 
-	function Course_Sync()
+	function Course_Sync(ply)
 		net.Start("BuildMode_Sync")
 			net.WriteFloat(Course_StartPos.x)
 			net.WriteFloat(Course_StartPos.y)
@@ -550,7 +550,7 @@ if SERVER then
 			net.WriteString(Course_Name)
 			net.WriteString(Course_ID)
 			net.WriteInt(Course_Speed, 11)
-		net.Broadcast()
+		if ply then net.Send(ply) else net.Broadcast() end
 	end
 
 	function Course_Stop(len, ply)
