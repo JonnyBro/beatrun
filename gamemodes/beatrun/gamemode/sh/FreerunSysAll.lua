@@ -5,6 +5,11 @@ local speedLimit = CreateConVar("Beatrun_SpeedLimit", 325, { FCVAR_REPLICATED, F
 CreateConVar("Beatrun_Disarm", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
 CreateConVar("Beatrun_DisableOverdrive", 0, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY })
 
+-- The course limit is kept out of the convar, so it never overwrites the server's own setting
+function Beatrun_GetSpeedLimit()
+	return Course_Speed > 0 and Course_Speed or speedLimit:GetInt()
+end
+
 local function Hardland(jt)
 	local ply = LocalPlayer()
 	ply.hardlandtime = CurTime() + 1
@@ -39,7 +44,7 @@ if game.SinglePlayer() and CLIENT then
 end
 
 hook.Add("PlayerStepSoundTime", "MEStepTime", function(ply, step, walking)
-	local sprint = ply:GetMEMoveLimit() < speedLimit:GetInt() - 25
+	local sprint = ply:GetMEMoveLimit() < Beatrun_GetSpeedLimit() - 25
 	local stepmod = ply:GetStepRight() and 1 or -1
 	local stepvel = 1.25
 	local stepvel2 = 1
@@ -274,12 +279,12 @@ hook.Add("SetupMove", "MESetupMove", function(ply, mv, cmd)
 		ply.FootstepLand = true
 	end
 
-	if ply:GetRunSpeed() ~= speedLimit:GetInt() * ply:GetOverdriveMult() then
-		ply:SetRunSpeed(speedLimit:GetInt() * ply:GetOverdriveMult())
+	if ply:GetRunSpeed() ~= Beatrun_GetSpeedLimit() * ply:GetOverdriveMult() then
+		ply:SetRunSpeed(Beatrun_GetSpeedLimit() * ply:GetOverdriveMult())
 	end
 
 	if not ply:GetMEMoveLimit() then
-		ply:SetMEMoveLimit(speedLimit:GetInt())
+		ply:SetMEMoveLimit(Beatrun_GetSpeedLimit())
 		ply:SetMESprintDelay(0)
 		ply:SetMEAng(0)
 	end
@@ -307,9 +312,9 @@ hook.Add("SetupMove", "MESetupMove", function(ply, mv, cmd)
 	end
 
 	if (ismoving or ply:GetMantle() ~= 0) and ply:GetMESprintDelay() < CurTime() and (cmd:KeyDown(IN_SPEED) or ply:GetMantle() ~= 0 or not ply:OnGround() or (not ply:OnGround() or ply:GetMantle() ~= 0) and mv:GetVelocity().z > -450) then
-		local mult = 0.6 + math.abs(ply:GetMEMoveLimit() / (speedLimit:GetInt() - 25) - 1)
+		local mult = 0.6 + math.abs(ply:GetMEMoveLimit() / (Beatrun_GetSpeedLimit() - 25) - 1)
 
-		if not ply:InOverdrive() and ply:GetMEMoveLimit() > (speedLimit:GetInt() - 100) then
+		if not ply:InOverdrive() and ply:GetMEMoveLimit() > (Beatrun_GetSpeedLimit() - 100) then
 			mult = mult * 0.35
 		end
 
@@ -317,9 +322,9 @@ hook.Add("SetupMove", "MESetupMove", function(ply, mv, cmd)
 			mult = mult * ply:GetMEMoveLimit() / 1000
 		end
 
-		ply:SetMEMoveLimit(math.Clamp(ply:GetMEMoveLimit() + mult * ply:GetOverdriveMult() * 2, 0, speedLimit:GetInt() * ply:GetOverdriveMult()))
+		ply:SetMEMoveLimit(math.Clamp(ply:GetMEMoveLimit() + mult * ply:GetOverdriveMult() * 2, 0, Beatrun_GetSpeedLimit() * ply:GetOverdriveMult()))
 	elseif not ismoving and (not ply:Crouching() or ply:GetCrouchJump()) or CurTime() < ply:GetMESprintDelay() and ply:OnGround() then
-		ply:SetMEMoveLimit(math.Clamp(ply:GetMEMoveLimit() - 40, weaponspeed, speedLimit:GetInt() * ply:GetOverdriveMult()))
+		ply:SetMEMoveLimit(math.Clamp(ply:GetMEMoveLimit() - 40, weaponspeed, Beatrun_GetSpeedLimit() * ply:GetOverdriveMult()))
 	end
 
 	if MEAngDiff > 1.25 and ply:GetWallrun() == 0 then
@@ -331,9 +336,9 @@ hook.Add("SetupMove", "MESetupMove", function(ply, mv, cmd)
 		local stepheight = mv:GetOrigin().z - (ply.LastOrigin or vector_origin).z
 
 		if stepheight > 1.5 then
-			ply:SetMEMoveLimit(math.Approach(ply:GetMEMoveLimit(), speedLimit:GetInt() - 75, FrameTime() * 100))
+			ply:SetMEMoveLimit(math.Approach(ply:GetMEMoveLimit(), Beatrun_GetSpeedLimit() - 75, FrameTime() * 100))
 		elseif stepheight < -0.8 then
-			ply:SetMEMoveLimit(math.Approach(ply:GetMEMoveLimit(), speedLimit:GetInt() + 75, FrameTime() * 100))
+			ply:SetMEMoveLimit(math.Approach(ply:GetMEMoveLimit(), Beatrun_GetSpeedLimit() + 75, FrameTime() * 100))
 		end
 	end
 
@@ -353,7 +358,7 @@ hook.Add("SetupMove", "MESetupMove", function(ply, mv, cmd)
 			activewep:SendWeaponAnim(ACT_TURNLEFT45)
 			activewep:SetSideStep(true)
 
-			mv:SetVelocity(cmd:GetViewAngles():Right() * -(speedLimit:GetInt() * 1.8))
+			mv:SetVelocity(cmd:GetViewAngles():Right() * -(Beatrun_GetSpeedLimit() * 1.8))
 
 			ply:ViewPunch(Angle(-3, 0, -4.5))
 
@@ -371,7 +376,7 @@ hook.Add("SetupMove", "MESetupMove", function(ply, mv, cmd)
 			activewep:SendWeaponAnim(ACT_TURNRIGHT45)
 			activewep:SetSideStep(true)
 
-			mv:SetVelocity(cmd:GetViewAngles():Right() * (speedLimit:GetInt() * 1.8))
+			mv:SetVelocity(cmd:GetViewAngles():Right() * (Beatrun_GetSpeedLimit() * 1.8))
 
 			ply:ViewPunch(Angle(-3, 0, 4.5))
 
@@ -390,7 +395,7 @@ hook.Add("SetupMove", "MESetupMove", function(ply, mv, cmd)
 		local forwarddelta = activewep.SideStepDir:Dot(ang:Forward())
 
 		if forwarddelta > 0.35 then
-			ply:SetMEMoveLimit(speedLimit:GetInt())
+			ply:SetMEMoveLimit(Beatrun_GetSpeedLimit())
 		end
 
 		if forwarddelta < 0.65 then
@@ -405,7 +410,7 @@ hook.Add("SetupMove", "MESetupMove", function(ply, mv, cmd)
 		if mv:KeyPressed(IN_JUMP) and not quakejump:GetBool() and activewep:GetWasOnGround() and not ply:GetJumpTurn() and ply:GetViewModel():GetCycle() < 0.25 then
 			local vel = mv:GetVelocity()
 			vel:Mul(0.75)
-			vel.z = -speedLimit:GetInt() + 25
+			vel.z = -Beatrun_GetSpeedLimit() + 25
 
 			mv:SetVelocity(vel)
 
@@ -444,7 +449,7 @@ if CLIENT then
 			vel = vector_origin
 		end
 
-		if vel:Length() > speedLimit:GetInt() + 75 then
+		if vel:Length() > Beatrun_GetSpeedLimit() + 75 then
 			ply.blurspeed = Lerp(0.001, ply.blurspeed, 0.1)
 		elseif ply:GetMantle() == 0 then
 			ply.blurspeed = math.Approach(ply.blurspeed, 0, 0.005)

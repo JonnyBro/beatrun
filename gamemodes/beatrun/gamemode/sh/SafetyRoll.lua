@@ -86,7 +86,7 @@ hook.Add("SetupMove", "SafetyRoll", function(ply, mv, cmd)
 			vel.y = 0
 
 			local speedloss = rollspeedloss:GetBool()
-			local speedLimit = GetConVar("Beatrun_SpeedLimit"):GetInt()
+			local speedLimit = Beatrun_GetSpeedLimit()
 
 			if speedloss then
 				mv:SetVelocity(ang:Forward() * 250 + vel)

@@ -179,7 +179,7 @@ local function SwingbarThink(ply, mv, cmd)
 			ply:EmitSound("Cloth.VaultSwish")
 		end
 
-		ply:SetMEMoveLimit(GetConVar("Beatrun_SpeedLimit"):GetInt())
+		ply:SetMEMoveLimit(Beatrun_GetSpeedLimit())
 		ply:SetMESprintDelay(-1)
 
 		if CLIENT then

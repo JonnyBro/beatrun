@@ -7,8 +7,5 @@
 		"globals": [],
 		"globalsRegex": [],
 		"severity": {}
-	},
-	"workspace": {
-		"ignoreGlobs": ["**/TrainingData/**"]
 	}
 }

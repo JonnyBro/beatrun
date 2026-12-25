@@ -774,7 +774,7 @@ local function GetRunSettings()
 		purist = GetConVar("Beatrun_PuristMode"):GetBool() or GetConVar("Beatrun_PuristModeForce"):GetBool(),
 		puristWallrun = GetConVar("Beatrun_PuristWallrun"):GetBool(),
 		kickGlitch = GetConVar("Beatrun_KickGlitch"):GetInt(),
-		speedLimit = GetConVar("Beatrun_SpeedLimit"):GetInt(),
+		speedLimit = Beatrun_GetSpeedLimit(),
 		gravity = math.Round(GetConVar("sv_gravity"):GetFloat(), 2),
 		airAccelerate = math.Round(GetConVar("sv_airaccelerate"):GetFloat(), 2),
 		overdrive = not GetConVar("Beatrun_DisableOverdrive"):GetBool(),

@@ -554,9 +554,7 @@ function StartBodyAnim(animtable)
 		BodyAnimWEPMDL:AddEffects(EF_BONEMERGE)
 		BodyAnimWEPMDL:SetSkin(wpn:GetSkin())
 
-		if weapons.IsBasedOn(wpn:GetClass(), "mg_base") and wpn.WorldModelOffsets then
-			if not mw_utils then return end
-
+		if weapons.IsBasedOn(wpn:GetClass(), "mg_base") and wpn.WorldModelOffsets and mw_utils then
 			local bone = mw_utils.LookupBoneCached(BodyAnimWEPMDL, wpn.WorldModelOffsets.Bone)
 			if (bone ~= nil and bone > 0) then
 				BodyAnimWEPMDL:ManipulateBoneAngles(bone, wpn.WorldModelOffsets.Angles)

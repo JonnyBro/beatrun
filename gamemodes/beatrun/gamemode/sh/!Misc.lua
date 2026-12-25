@@ -73,30 +73,33 @@ if SERVER then
 		return true
 	end
 
-	local function CanPlayerSpawnEntities(ply)
+	local function CanPlayerSpawnEntities(ply, logType, eventSetting)
+		logType = logType or "Entity"
+		eventSetting = eventSetting or "EM_AllowEntities"
+
 		if not IsValid(ply) then return false end
 
 		if ply:IsAdmin() then
-			logSpawnDecision(ply, "Entity", true, "Admin")
+			logSpawnDecision(ply, logType, true, "Admin")
 			return true
 		end
 
 		if allowEntitiesSpawn:GetBool() then
-			logSpawnDecision(ply, "Entity", true, "Beatrun_AllowEntitiesSpawn is enabled")
+			logSpawnDecision(ply, logType, true, "Beatrun_AllowEntitiesSpawn is enabled")
 			return true
 		end
 
 		if not GetGlobalBool("GM_EVENTMODE", false) then
-			logSpawnDecision(ply, "Entity", false, "No event started")
+			logSpawnDecision(ply, logType, false, "No event started")
 			return false
 		end
 
-		if not GetGlobalBool("EM_AllowEntities", false) then
-			logSpawnDecision(ply, "Entity", false, "Not currently allowed in event")
+		if not GetGlobalBool(eventSetting, false) then
+			logSpawnDecision(ply, logType, false, "Not currently allowed in event")
 			return false
 		end
 
-		logSpawnDecision(ply, "Entity", true, "Allowed in event")
+		logSpawnDecision(ply, logType, true, "Allowed in event")
 		return true
 	end
 
@@ -110,7 +113,7 @@ if SERVER then
 	hook.Add("PlayerSpawnNPC", "Beatrun_CanSpawnNPCs", function(ply) return CanPlayerSpawnEntities(ply) end)
 	hook.Add("PlayerSpawnRagdoll", "Beatrun_CanSpawnRagdolls", function(ply) return CanPlayerSpawnEntities(ply) end)
 	hook.Add("PlayerSpawnSENT", "Beatrun_CanSpawnSENTs", function(ply) return CanPlayerSpawnEntities(ply) end)
-	hook.Add("PlayerSpawnVehicle", "Beatrun_CanSpawnVehicles", function(ply) return CanPlayerSpawnEntities(ply) end)
+	hook.Add("PlayerSpawnVehicle", "Beatrun_CanSpawnVehicles", function(ply) return CanPlayerSpawnEntities(ply, "Vehicle", "EM_AllowVehicles") end)
 end
 
 if CLIENT then

@@ -365,6 +365,9 @@ local COURSE_MAX_ELEMENTS = 4096
 local COURSE_MAX_CHECKPOINTS = 512
 local COURSE_MAX_SPAWNABLES = 256
 local COURSE_MAX_COORD = 65536
+-- A net message can't be bigger than 64 KB, so courses are sent in parts
+local COURSE_CHUNK_SIZE = 32000
+local COURSE_MAX_CHUNKS = 64
 
 local function IsCourseCoords(v)
 	for i = 1, 3 do
@@ -490,7 +493,7 @@ function Beatrun_ValidateCourse(courseData)
 	local ang = tonumber(courseData[4])
 	if not ang or ang ~= ang then ang = 0 end
 
-	-- 0 means no speed limit. It goes into ConCommand and an 11 bit net int, so it has to be a plain number
+	-- 0 means no speed limit. It is sent as an 11 bit net int, so it has to be a plain number
 	local speed = tonumber(courseData[7]) or 325
 	if speed ~= speed then speed = 325 end
 	speed = speed > 0 and math.Clamp(math.floor(speed), 325, 1000) or 0
@@ -558,8 +561,6 @@ if SERVER then
 		Course_Speed = 0
 
 		for _, plr in ipairs(player.GetAll()) do
-			plr:ConCommand("Beatrun_SpeedLimit 325")
-
 			if plr.BuildMode then BuildMode_Toggle(plr) end
 
 			plr.BuildModeUndo = nil
@@ -1159,7 +1160,27 @@ if SERVER then
 	function Beatrun_ReadCourseNet(len, ply)
 		if not ply:IsSuperAdmin() then return end
 
-		local data = util.Decompress(net.ReadData(len), COURSE_MAX_SIZE)
+		local index = net.ReadUInt(8)
+		local count = net.ReadUInt(8)
+		local size = net.ReadUInt(16)
+
+		if index == 1 then ply.CourseChunks = {} end
+
+		local chunks = ply.CourseChunks
+
+		if not chunks or index ~= #chunks + 1 or index > count or count > COURSE_MAX_CHUNKS or size > COURSE_CHUNK_SIZE then
+			ply.CourseChunks = nil
+
+			return print("[BR] Error while receiving a course")
+		end
+
+		chunks[index] = net.ReadData(size)
+
+		if index < count then return end
+
+		ply.CourseChunks = nil
+
+		local data = util.Decompress(table.concat(chunks), COURSE_MAX_SIZE)
 
 		if not data then return print("[BR] Error while loading a course") end
 
@@ -1247,10 +1268,6 @@ if SERVER then
 		Course_Sync()
 
 		for _, v in pairs(player.GetAll()) do
-			if Course_Speed and Course_Speed ~= 0 then
-				v:ConCommand("Beatrun_SpeedLimit " .. tostring(Course_Speed))
-			end
-
 			v:SetNW2Float("PBTime", 0)
 			v:SetNW2Int("CPNum", 1)
 			v:SetMoveType(MOVETYPE_WALK)
@@ -1597,6 +1614,32 @@ if CLIENT then
 		return false
 	end
 
+	local function SendCourse(data)
+		local count = math.ceil(#data / COURSE_CHUNK_SIZE)
+		local index = 0
+
+		local function SendChunk()
+			index = index + 1
+
+			local chunk = string.sub(data, (index - 1) * COURSE_CHUNK_SIZE + 1, index * COURSE_CHUNK_SIZE)
+
+			net.Start("BuildMode_ReadCourse")
+				net.WriteUInt(index, 8)
+				net.WriteUInt(count, 8)
+				net.WriteUInt(#chunk, 16)
+				net.WriteData(chunk, #chunk)
+			net.SendToServer()
+
+			if index == count then LoadCheckpoints() end
+		end
+
+		-- Replaces the timer of a course that is still being sent
+		timer.Remove("BeatrunSendCourse")
+		SendChunk()
+
+		if count > 1 then timer.Create("BeatrunSendCourse", 0.1, count - 1, SendChunk) end
+	end
+
 	function LoadCourse(filename)
 		local dir = string.format("beatrun/courses/%s/", game.GetMap())
 		local raw = file.Read(dir .. filename, "DATA")
@@ -1610,21 +1653,13 @@ if CLIENT then
 
 		if not IsCourseLoadable(raw) then return end
 
-		net.Start("BuildMode_ReadCourse")
-			net.WriteData(save)
-		net.SendToServer()
-
-		LoadCheckpoints()
+		SendCourse(save)
 	end
 
 	function LoadCourseRaw(data)
 		if not data or not IsCourseLoadable(data) then return false end
 
-		net.Start("BuildMode_ReadCourse")
-			net.WriteData(data)
-		net.SendToServer()
-
-		LoadCheckpoints()
+		SendCourse(data)
 
 		return true
 	end
