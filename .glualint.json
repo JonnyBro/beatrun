@@ -26,7 +26,7 @@
 	"lint_spaceBeforeComma": false,
 	"lint_spaceAfterComma": true,
 	"lint_maxLineLength": 0,
-	"lint_warningsAreErrors": false,
+	"lint_warningsAreErrors": true,
 
 	"prettyprint_spaceBetweenParens": false,
 	"prettyprint_spaceBetweenBrackets": false,

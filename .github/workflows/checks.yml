@@ -1,0 +1,37 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  glualint:
+    name: Lint Lua
+    runs-on: ubuntu-latest
+    env:
+      GLUALINT_VERSION: 1.30.0
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install glualint
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/glualint.zip" "https://github.com/FPtje/GLuaFixer/releases/download/$GLUALINT_VERSION/glualint-$GLUALINT_VERSION-x86_64-linux.zip"
+          unzip -j "$RUNNER_TEMP/glualint.zip" -d "$RUNNER_TEMP/glualint"
+          chmod +x "$RUNNER_TEMP/glualint/glualint"
+          echo "$RUNNER_TEMP/glualint" >> "$GITHUB_PATH"
+
+      - name: Lint
+        run: glualint --output-format github lint gamemodes lua
+
+  locales:
+    name: Check localization
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check keys and placeholders
+        run: python3 .github/scripts/check_locales.py
