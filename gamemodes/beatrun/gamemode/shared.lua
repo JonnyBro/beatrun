@@ -9,7 +9,8 @@ GM.Website = "https://github.com/JonnyBro/beatrun"
 
 include("player_class/player_beatrun.lua")
 
-for _, v in ipairs(file.Find("gamemodes/beatrun/gamemode/sh/*.lua", "GAME", "nameasc")) do
+-- "GAME" lists the player's own copy of the addon, "LUA" lists what the server has sent
+for _, v in ipairs(file.Find("beatrun/gamemode/sh/*.lua", "LUA", "nameasc")) do
 	AddCSLuaFile("sh/" .. v)
 	include("sh/" .. v)
 end
