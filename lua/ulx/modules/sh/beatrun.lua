@@ -95,7 +95,8 @@ function ulx.loadcourse(calling_ply, code)
 				return ULib.tsayError(calling_ply, "Couldn't download course " .. code, true)
 			end
 
-			Beatrun_ReadCourse(util.Base64Decode(data))
+			local success, reason = Beatrun_ReadCourse(util.Base64Decode(data))
+			if not success then return ULib.tsayError(calling_ply, "Couldn't load course " .. code .. ": " .. reason, true) end
 
 			ulx.fancyLogAdmin(calling_ply, "#A loaded course #s (#s)", tostring(info.name), code)
 		end, function(err)

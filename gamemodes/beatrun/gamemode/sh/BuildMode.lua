@@ -1203,15 +1203,31 @@ if SERVER then
 
 		if not data then return print("[BR] Error while loading a course") end
 
-		Beatrun_ReadCourse(data)
+		local success, err = Beatrun_ReadCourse(data)
+		if success then return end
+
+		print("[BR] Course rejected: " .. err)
+		ply:ChatPrint("Couldn't load the course: " .. err)
 	end
 
+	local function IsGamemodeRunning()
+		for _, global in ipairs({ "GM_DATATHEFT", "GM_DEATHMATCH", "GM_INFECTION", "GM_EVENTMODE" }) do
+			if GetGlobalBool(global) then return true end
+		end
+
+		return false
+	end
+
+	-- Returns true or false and the reason
 	function Beatrun_ReadCourse(data, id)
+		if IsGamemodeRunning() then return false, "stop the current gamemode first" end
+		if not isstring(data) then return false, "no data" end
+
 		local decompress = util.Decompress(data, COURSE_MAX_SIZE) or data
 		id = id or util.CRC(decompress)
 
 		local course, err = Beatrun_ValidateCourse(Beatrun_ParseCourse(decompress))
-		if not course then return print("[BR] Course rejected: " .. err) end
+		if not course then return false, err end
 
 		if course.dropped > 0 then print(string.format("[BR] Course %s: skipped %d invalid elements", id, course.dropped)) end
 
@@ -1295,6 +1311,8 @@ if SERVER then
 			v:SetMoveType(MOVETYPE_WALK)
 			v:Spawn()
 		end
+
+		return true
 	end
 
 	net.Receive("BuildMode_ReadCourse", Beatrun_ReadCourseNet)
