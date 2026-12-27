@@ -1648,6 +1648,25 @@ if CLIENT then
 		return saved and id or nil
 	end
 
+	concommand.Add("beatrun_checkcourse", function()
+		local save = CourseData("check")
+		local course, err = Beatrun_CheckCourseData(util.Compress(util.TableToJSON(save)))
+
+		if not course then return print("[BR] This course won't load: " .. err) end
+
+		local checkpoints = #ents.FindByClass("tt_cp")
+		local lists = {
+			{ "props", #save[1], #course.props },
+			{ "checkpoints", checkpoints, #course.cps },
+			{ "entities", #save[6], #course.entities },
+			{ "vehicles and NPCs", #save[8], #course.spawnables }
+		}
+
+		for _, v in ipairs(lists) do
+			print(string.format("[BR] %s: %d placed, %d saved%s", v[1], v[2], v[3], v[2] == v[3] and "" or " - SOME ARE LOST"))
+		end
+	end)
+
 	local function IsCourseLoadable(data)
 		local course, err = Beatrun_CheckCourseData(data)
 		if course then return true end
