@@ -17,7 +17,18 @@ local function LoadAllXP()
 	local datafile = file.Read("beatrun/server/xp.json", "DATA")
 	if not datafile then return end
 
-	local data = util.JSONToTable(datafile) or {}
+	-- Without ignoreLimits it fails after 15000 keys, which is about 5000 players
+	local data = util.JSONToTable(datafile, true)
+
+	if not data then
+		local backup = "beatrun/server/xp_broken_" .. os.time() .. ".json"
+
+		file.Write(backup, datafile)
+		print("[BR] Couldn't read xp.json, its copy is saved to data/" .. backup)
+
+		return
+	end
+
 	BEATRUN_PLAYERS_XP = data
 end
 
