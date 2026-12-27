@@ -1250,16 +1250,14 @@ if SERVER then
 			a:SetHealth(inf)
 		end
 
-		for _, v in ipairs(cp) do
-			LoadCheckpoints()
-
+		for i, v in ipairs(cp) do
 			local a = ents.Create("tt_cp")
 			a:SetPos(v)
-			a:SetCPNum(table.Count(Checkpoints) + 1)
+			a:SetCPNum(i)
 			a:Spawn()
-
-			LoadCheckpoints()
 		end
+
+		LoadCheckpoints()
 
 		if entities then
 			for _, v in ipairs(entities) do
