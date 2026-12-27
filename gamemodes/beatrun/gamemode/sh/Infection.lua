@@ -258,6 +258,8 @@ if SERVER then
 		Infection_EndTime = CurTime() + gameTime:GetInt()
 
 		hook.Add("Think", "InfectionTimer", InfectionTimer)
+
+		return true
 	end
 
 	function InfectionDeath(ply)

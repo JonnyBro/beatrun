@@ -139,6 +139,8 @@ if SERVER then
 
 		net.Start("Eventmode_Start")
 		net.Broadcast()
+
+		return true
 	end
 
 	function Beatrun_StopEventmode()

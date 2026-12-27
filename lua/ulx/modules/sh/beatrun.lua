@@ -272,14 +272,9 @@ function ulx.brgamemode(calling_ply, mode)
 		if GetGlobalBool(other.global) then return ULib.tsayError(calling_ply, name .. " is already running", true) end
 	end
 
-	if mode == "eventmode" then
-		if not IsValid(calling_ply) then return ULib.tsayError(calling_ply, "Event mode needs a player to be its manager", true) end
-		if Course_Name ~= "" then return ULib.tsayError(calling_ply, "Stop the course before starting event mode", true) end
-
-		_G[gm.start](calling_ply)
-	else
-		_G[gm.start]()
-	end
+	if mode == "eventmode" and not IsValid(calling_ply) then return ULib.tsayError(calling_ply, "Event mode needs a player to be its manager", true) end
+	if Course_Name ~= "" then return ULib.tsayError(calling_ply, "Stop the course before starting a gamemode", true) end
+	if not _G[gm.start](calling_ply) then return ULib.tsayError(calling_ply, "Not enough players to start " .. mode, true) end
 
 	ulx.fancyLogAdmin(calling_ply, "#A started #s", mode)
 end

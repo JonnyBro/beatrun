@@ -286,7 +286,7 @@ if SERVER then
 		local str
 
 		if success then
-			str = "[VoteMenu] Vote successful! (" .. yesCount .. "/" .. playersNeeded .. ")\nStarting \"" .. gamemode .. "\"..."
+			str = "[VoteMenu] Vote successful! (" .. yesCount .. "/" .. playersNeeded .. ")\n"
 
 			if GetGlobalBool("GM_DATATHEFT") then
 				Beatrun_StopDataTheft()
@@ -298,26 +298,16 @@ if SERVER then
 				Beatrun_StopEventmode()
 			end
 
-			local lower = string.lower(gamemode)
+			local start = ({
+				["Infection"] = Beatrun_StartInfection,
+				["Deathmatch"] = Beatrun_StartDeathmatch,
+				["Data Theft"] = Beatrun_StartDataTheft
+			})[gamemode]
 
-			if lower == "infection" or lower == "infect" then
-				if not GetGlobalBool("GM_INFECTION") then
-					Beatrun_StartInfection()
-				else
-					Beatrun_StopInfection()
-				end
-			elseif lower == "deathmatch" or lower == "dm" then
-				if not GetGlobalBool("GM_DEATHMATCH") then
-					Beatrun_StartDeathmatch()
-				else
-					Beatrun_StopDeathmatch()
-				end
-			elseif lower == "data theft" or lower == "dt" then
-				if not GetGlobalBool("GM_DATATHEFT") then
-					Beatrun_StartDataTheft()
-				else
-					Beatrun_StopDataTheft()
-				end
+			if not start or start() then
+				str = str .. "Starting \"" .. gamemode .. "\"..."
+			else
+				str = str .. "Couldn't start \"" .. gamemode .. "\": a course is loaded or there are not enough players."
 			end
 		else
 			str = "[VoteMenu] Vote failed! No one voted or not enough votes."

@@ -19,6 +19,8 @@ if SERVER then
 
 			BeatrunGiveGMLoadout(v)
 		end
+
+		return true
 	end
 
 	function Beatrun_StopDeathmatch()
