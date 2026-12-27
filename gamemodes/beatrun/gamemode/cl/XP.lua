@@ -1,5 +1,6 @@
 local ParkourXP_RNG = {
-	sidestep = 0.1
+	sidestepleft = 0.1,
+	sidestepright = 0.1
 }
 
 local ParkourXP_PosCheck = {

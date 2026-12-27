@@ -1,6 +1,7 @@
 ParkourXP = {
 	roll = 3,
-	sidestep = 1,
+	sidestepleft = 1,
+	sidestepright = 1,
 	slide = 1,
 	vault = 2,
 	climb = 4,
