@@ -458,7 +458,7 @@ if CLIENT then
 
 			attacker.InfectionTouchDelay = CurTime() + 3
 
-			if attacker == LocalPlayer() then
+			if attacker == LocalPlayer() and attacker ~= victim then
 				LocalPlayer():AddXP(25)
 			end
 		end
