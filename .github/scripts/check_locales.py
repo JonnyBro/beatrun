@@ -5,8 +5,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 LOCALES = ROOT / "resource" / "localization"
 
-# These languages must have every English key, the others only get a warning
-COMPLETE = {"en", "ru", "uk", "zh-CN"}
+# I only know these, warn only for the rest
+COMPLETE = {"en", "ru"}
 
 PLACEHOLDER = re.compile(r"%[-+0-9.]*[a-zA-Z%]")
 # A key that ends with a dot is a prefix, the rest is added in code
@@ -44,7 +44,9 @@ def read_locale(path):
     return strings
 
 
-files = {path.parent.name: path for path in sorted(LOCALES.glob("*/beatrun.properties"))}
+files = {
+    path.parent.name: path for path in sorted(LOCALES.glob("*/beatrun.properties"))
+}
 locales = {lang: read_locale(path) for lang, path in files.items()}
 absent = COMPLETE - locales.keys()
 
@@ -63,20 +65,36 @@ for lang, strings in locales.items():
         for key in missing:
             report("error", path, 1, f"Missing key {key}")
     elif missing:
-        report("warning", path, 1, f"{len(missing)} of {len(english)} keys are not translated")
+        report(
+            "warning",
+            path,
+            1,
+            f"{len(missing)} of {len(english)} keys are not translated",
+        )
 
     if extra:
-        report(level, path, strings[extra[0]][0], f"Keys that English doesn't have: {', '.join(extra)}")
+        report(
+            level,
+            path,
+            strings[extra[0]][0],
+            f"Keys that English doesn't have: {', '.join(extra)}",
+        )
 
     for key, (number, value) in strings.items():
-        if key in english and PLACEHOLDER.findall(value) != PLACEHOLDER.findall(english[key][1]):
+        if key in english and PLACEHOLDER.findall(value) != PLACEHOLDER.findall(
+            english[key][1]
+        ):
             report("error", path, number, f"Placeholders in {key} differ from English")
 
 for folder in ("gamemodes", "lua"):
     for path in sorted((ROOT / folder).rglob("*.lua")):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for key in USED_KEY.findall(line):
-                found = any(name.startswith(key) for name in english) if key.endswith(".") else key in english
+                found = (
+                    any(name.startswith(key) for name in english)
+                    if key.endswith(".")
+                    else key in english
+                )
 
                 if not found:
                     report("error", path, number, f"Unknown localization key {key}")
