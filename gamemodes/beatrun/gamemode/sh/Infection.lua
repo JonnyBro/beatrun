@@ -203,6 +203,8 @@ if SERVER then
 				if v:GetNW2Float("PBTime") == 0 and not v:GetNW2Bool("Infected") then
 					v:SetNW2Float("PBTime", Infection_EndTime - Infection_StartTime)
 				end
+
+				if not isSingleOrP2p and not v:GetNW2Bool("Infected") then v:AddXP(200) end
 			end
 
 			net.Start("Infection_End")

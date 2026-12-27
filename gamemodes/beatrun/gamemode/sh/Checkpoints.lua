@@ -175,6 +175,8 @@ function FinishCourse(ply)
 	net.Start("Checkpoint_Finish")
 	net.Send(ply)
 
+	if game.IsDedicated() then ply:AddXP(math.min(10 * table.Count(Checkpoints), 100)) end
+
 	ply:SetNW2Int("CPNum", -1)
 
 	timer.Simple(4, function()

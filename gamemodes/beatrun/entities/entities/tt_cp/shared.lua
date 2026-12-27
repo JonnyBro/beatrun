@@ -69,6 +69,8 @@ function ENT:Reached(ply)
 		net.Start("Checkpoint_Hit")
 			net.WriteUInt(ply:GetNW2Int("CPNum", 1), 8)
 		net.Send(ply)
+
+		if game.IsDedicated() then ply:AddXP(5) end
 	end
 
 	ply:ScreenFade(SCREENFADE.IN, screencolor, 0.25, 0)
