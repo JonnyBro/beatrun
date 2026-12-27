@@ -6,19 +6,6 @@ local gameTime = CreateConVar("Beatrun_InfectionGameTime", 180, { FCVAR_REPLICAT
 
 local isSingleOrP2p = not game.IsDedicated()
 
-function table.Shuffle(t)
-	local n = #t
-
-	while n > 1 do
-		local k = math.random(n)
-		t[k] = t[n]
-		t[n] = t[k]
-		n = n - 1
-	end
-
-	return t
-end
-
 local function HumanCount()
 	local count = 0
 
