@@ -449,7 +449,7 @@ function SWEP:PrimaryAttack()
 		local ent = tr_result.Entity
 
 		if SERVER and IsValid(ent) then
-			if not ply:IsPlayer() or (Course_Name == "" and not GetGlobalBool("GM_INFECTION") and not GetGlobalBool("EM_NoMeleeDamage")) then
+			if not ent:IsPlayer() or (Course_Name == "" and not GetGlobalBool("GM_INFECTION") and not GetGlobalBool("EM_NoMeleeDamage")) then
 				local d = DamageInfo()
 					d:SetDamage((punch ~= 3 and 10) or 20)
 					d:SetAttacker(ply)
