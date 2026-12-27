@@ -258,8 +258,8 @@ function PLAYER:Spawn()
 			CPSave = true
 		else
 			ply.CPSavePos = nil
-			ply.CPsaveAng = nil
-			ply.CPsaveVel = nil
+			ply.CPSaveAng = nil
+			ply.CPSaveVel = nil
 			ply.CPSaveVehicle = nil
 
 			SafeRemoveEntity(ply.CPVehicleCopy)

@@ -63,7 +63,7 @@ hook.Add("PlayerSay", "BeatrunChatCmd", function(ply, text)
 end)
 
 AddCommand("em_goal", function(ply, args, flags)
-	if not GetGlobalBool("GM_EVENTDATA") and ply:GetNW2String("EPlayerStatus", "Member") ~= "Manager" then return end
+	if not GetGlobalBool("GM_EVENTMODE") or ply:GetNW2String("EPlayerStatus", "Member") ~= "Manager" then return end
 
 	local msg = table.concat(args, " ")
 	msg = string.upper(msg)
