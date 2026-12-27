@@ -1027,6 +1027,8 @@ hook.Add("CreateMove", "BodyAnim_Mouse", function(cmd)
 end)
 
 hook.Add("InputMouseApply", "BodyAnim_Mouse", function(cmd)
+	if BuildMode then return end
+
 	local newvalues = false
 
 	if lockang and not has_tool_equipped then

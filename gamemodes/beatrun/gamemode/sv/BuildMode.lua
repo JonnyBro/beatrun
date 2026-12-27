@@ -380,10 +380,14 @@ local function MoveToCamera(ply, ent)
 
 	local tr = util.TraceLine({
 		start = pos,
-		endpos = pos + ply:EyeAngles():Forward() * 2048,
+		endpos = pos + ply.BuildModeCamAng:Forward() * 2048,
 		filter = { ply, ent }
 	})
 
+	local ang = ent:GetAngles()
+	ang.y = ang.y + ply.BuildModeCamAng.y - ply:EyeAngles().y
+
+	ent:SetAngles(ang)
 	ent:SetPos(tr.HitPos)
 	ent:SetPos(tr.HitPos * 2 - ent:NearestPoint(tr.HitPos - tr.HitNormal * 512))
 end
@@ -465,7 +469,10 @@ function BuildMode_Toggle(ply, play)
 end
 
 net.Receive("BuildMode_Camera", function(len, ply)
-	if ply.BuildMode then ply.BuildModeCam = net.ReadVector() end
+	if not ply.BuildMode then return end
+
+	ply.BuildModeCam = net.ReadVector()
+	ply.BuildModeCamAng = net.ReadAngle()
 end)
 
 -- Without this far entities don't reach the builder

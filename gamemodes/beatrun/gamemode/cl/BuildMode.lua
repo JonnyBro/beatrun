@@ -7,13 +7,20 @@ local camspeed = 600
 local flymode = false
 local camcontrol = false
 local playing = false
-local bodyang = Angle()
 
--- The view angles are the player's own, only the position is separate
+local function CameraFOV()
+	return GetConVar("Beatrun_FOV"):GetInt()
+end
+
 local function CursorVector()
-	if camcontrol then return LocalPlayer():EyeAngles():Forward() end
+	if camcontrol then return camang:Forward() end
 
-	return gui.ScreenToVector(input.GetCursorPos())
+	-- The view FOV is for a 4:3 screen, AimVector needs the real one
+	local w, h = ScrW(), ScrH()
+	local fov = math.deg(math.atan(math.tan(math.rad(CameraFOV() * 0.5)) * w / h * 0.75)) * 2
+	local x, y = input.GetCursorPos()
+
+	return util.AimVector(camang, fov, x, y, w, h)
 end
 
 local function CursorTrace()
@@ -295,7 +302,7 @@ function BuildModeGhost()
 
 	local ply = LocalPlayer()
 	local eyepos = campos
-	local eyeang = ply:EyeAngles()
+	local eyeang = camang
 	local mins, maxs = GhostModel:GetRenderBounds()
 
 	aimvector = CursorVector()
@@ -564,7 +571,7 @@ buildmodeinputs = {
 		if camcontrol then return end
 
 		local pos = CursorTrace().HitPos
-		local ang = LocalPlayer():EyeAngles().y
+		local ang = camang.y
 
 		Course_StartPos:Set(pos)
 
@@ -962,12 +969,21 @@ function BuildModeCameraThink()
 	-- In fly mode the cursor is visible only when something else needs it: chat, a menu or the console
 	if not camcontrol or vgui.CursorVisible() then return end
 
-	local ang = LocalPlayer():EyeAngles()
-	local dir = ang:Forward() * KeyAxis(KEY_W, KEY_S) + ang:Right() * KeyAxis(KEY_D, KEY_A)
+	local dir = camang:Forward() * KeyAxis(KEY_W, KEY_S) + camang:Right() * KeyAxis(KEY_D, KEY_A)
 	dir.z = dir.z + KeyAxis(KEY_SPACE, KEY_LCONTROL)
 	dir:Normalize()
 
 	campos:Add(dir * camspeed * (input.IsKeyDown(KEY_LSHIFT) and 3 or 1) * RealFrameTime())
+end
+
+-- Turns the camera instead of the player
+function BuildModeMouse(cmd, x, y)
+	if camcontrol and not vgui.CursorVisible() then
+		camang.p = math.Clamp(camang.p + y * GetConVar("m_pitch"):GetFloat(), -89, 89)
+		camang.y = math.NormalizeAngle(camang.y - x * GetConVar("m_yaw"):GetFloat())
+	end
+
+	return true
 end
 
 function BuildModeCalcView(ply)
@@ -976,8 +992,8 @@ function BuildModeCalcView(ply)
 
 	return {
 		origin = campos,
-		angles = ply:EyeAngles(),
-		fov = GetConVar("Beatrun_FOV"):GetInt(),
+		angles = camang,
+		fov = CameraFOV(),
 		-- Not from the inside of the head
 		drawviewer = campos:DistToSqr(ply:EyePos()) > 4096
 	}
@@ -1205,10 +1221,10 @@ local function CheckSecondPointCancel()
 
 	if down and not rmbWasDown then
 		rmbPressedAt = CurTime()
-		rmbPressedAng = LocalPlayer():EyeAngles()
+		rmbPressedAng = Angle(camang)
 	elseif not down and rmbWasDown and PlaceStartPos then
 		local quick = CurTime() - rmbPressedAt < 0.25
-		local turned = math.abs(math.AngleDifference(LocalPlayer():EyeAngles().y, rmbPressedAng.y)) + math.abs(math.AngleDifference(LocalPlayer():EyeAngles().p, rmbPressedAng.p))
+		local turned = math.abs(math.AngleDifference(camang.y, rmbPressedAng.y)) + math.abs(math.AngleDifference(camang.p, rmbPressedAng.p))
 
 		if quick and turned < 3 then
 			PlaceStartPos = nil
@@ -1281,21 +1297,21 @@ net.Receive("BuildMode", function()
 	if CourseGhost:GetBool() then StopGhostRecording(false, false) end
 
 	if BuildMode then
-		bodyang = ply:EyeAngles()
-
-		if play then
-			ply:SetEyeAngles(camang)
-		else
+		if not play then
 			campos = ply:EyePos()
+			camang = ply:EyeAngles()
+			camang.r = 0
 			flymode = false
 		end
 
 		hook.Add("Think", "BuildModeCamera", BuildModeCameraThink)
 		hook.Add("CalcView", "BuildModeCamera", BuildModeCalcView)
+		hook.Add("InputMouseApply", "BuildModeCamera", BuildModeMouse)
 
 		timer.Create("BuildModeCamera", 0.1, 0, function()
 			net.Start("BuildMode_Camera", true)
 				net.WriteVector(campos)
+				net.WriteAngle(camang)
 			net.SendToServer()
 		end)
 
@@ -1313,19 +1329,18 @@ net.Receive("BuildMode", function()
 		-- Cancels unfinished moving
 		buildmodeinputsmouse[MOUSE_RIGHT]()
 
-		camang = ply:EyeAngles()
 		camcontrol = false
 
 		if play then
+			ply:SetEyeAngles(camang)
 			notification.AddLegacy("#beatrun.buildmode.play.back", NOTIFY_HINT, 5)
-		else
-			ply:SetEyeAngles(bodyang)
 		end
 
 		if IsValid(BodyAnim) then BodyAnim:SetRenderOrigin() end
 
 		hook.Remove("Think", "BuildModeCamera")
 		hook.Remove("CalcView", "BuildModeCamera")
+		hook.Remove("InputMouseApply", "BuildModeCamera")
 		timer.Remove("BuildModeCamera")
 
 		hook.Remove("PostDrawTranslucentRenderables", "BuildModeGhost")
