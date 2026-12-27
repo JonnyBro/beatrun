@@ -140,8 +140,8 @@ local PAGES = {
 		items = {
 			{ type = "gamemodes" },
 			{ type = "title", label = "#beatrun.toolsmenu.gamemodes.infection" },
-			{ type = "slider", server = true, convar = "Beatrun_InfectionStartTime", label = "#beatrun.toolsmenu.gamemodes.infectionstarttime", desc = "#beatrun.toolsmenu.gamemodes.infectiontime", min = 1, max = 30 },
-			{ type = "slider", server = true, convar = "Beatrun_InfectionGameTime", label = "#beatrun.toolsmenu.gamemodes.infectiongametime", desc = "#beatrun.toolsmenu.gamemodes.infectiontime", min = 10, max = 1200 },
+			{ type = "slider", server = true, convar = "Beatrun_InfectionStartTime", label = "#beatrun.toolsmenu.gamemodes.infectionstarttime", desc = "#beatrun.toolsmenu.gamemodes.infectiontime", min = 1, max = 20 },
+			{ type = "slider", server = true, convar = "Beatrun_InfectionGameTime", label = "#beatrun.toolsmenu.gamemodes.infectiongametime", desc = "#beatrun.toolsmenu.gamemodes.infectiontime", min = 30, max = 600 },
 			{ type = "title", label = "#beatrun.settings.loadouts" },
 			{ type = "combo", server = true, convar = "Beatrun_RandomLoadouts", label = "#beatrun.randomloadoutsdesc", choices = {
 				{ "#beatrun.randombeatrunloadouts", "beatrun" },
