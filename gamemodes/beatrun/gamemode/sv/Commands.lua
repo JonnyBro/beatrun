@@ -60,8 +60,6 @@ hook.Add("PlayerSay", "BeatrunChatCmd", function(ply, text)
 		Commands[cmd](ply, clean, flags)
 		return ""
 	end
-
-	return ""
 end)
 
 AddCommand("em_goal", function(ply, args, flags)
