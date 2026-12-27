@@ -372,11 +372,7 @@ if SERVER then
 		end
 
 		if speed >= 800 and not ply:InOverdrive() and not (ply:HasGodMode() or cvars.Bool("sbox_godmode", false)) then
-			if speed < 800 and CurTime() < ply:GetSafetyRollKeyTime() and not ply:GetCrouchJump() and not ply:Crouching() then
-				return 0
-			else
-				return math.huge
-			end
+			return math.huge
 		end
 
 		return 0

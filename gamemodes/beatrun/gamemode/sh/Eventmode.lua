@@ -271,12 +271,6 @@ if CLIENT then
 			ply.EPlayerStatus = st
 			ply:SetNW2String("EPlayerStatus", st)
 		end
-
-		if allply then
-			allply = player.GetAll()
-			table.sort(allply, sortleaderboard)
-			allplytimer = 0
-		end
 	end)
 
 	net.Receive("Eventmode_SetGoal", function()
