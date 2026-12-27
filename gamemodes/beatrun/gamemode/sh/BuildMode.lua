@@ -1049,31 +1049,29 @@ if SERVER then
 		local selectedents = net.ReadTable()
 		local created = {}
 
-		for _, v in pairs(selected) do
-			if IsBuildEntity(v) then
-				if BuildModeEntitySpawnable(v) then
-					local snap = SnapshotEntity(v)
-					snap.pos = v:GetPos()
-					snap.ang = v:GetAngles()
+		LoadCheckpoints()
 
-					table.insert(created, RestoreEntity(snap))
-				else
-					table.insert(created, SpawnBuildProp(v:GetModel(), v:GetPos(), v:GetAngles(), v.hr))
+		local cpnum = table.maxn(Checkpoints)
+
+		for _, list in ipairs({ selected, selectedents }) do
+			for _, v in pairs(list) do
+				if not IsBuildEntity(v) then continue end
+
+				local snap = SnapshotEntity(v)
+				snap.pos = v:GetPos()
+				snap.ang = v:GetAngles()
+
+				if snap.cpnum then
+					cpnum = cpnum + 1
+					snap.cpnum = cpnum
 				end
+
+				local ent = RestoreEntity(snap)
+				if IsValid(ent) then table.insert(created, ent) end
 			end
 		end
 
-		for _, v in pairs(selectedents) do
-			if IsBuildEntity(v) then
-				local a = ents.Create(v:GetClass())
-
-				a:SetPos(v:GetPos())
-				a:SetAngles(v:GetAngles())
-				a:Spawn()
-
-				table.insert(created, a)
-			end
-		end
+		LoadCheckpoints()
 
 		if #created > 0 then PushUndo(ply, { kind = "create", ents = created }) end
 	end)
@@ -1814,6 +1812,8 @@ if CLIENT then
 					net.WriteTable(props)
 					net.WriteTable(ents)
 				net.SendToServer()
+
+				timer.Simple(0.1, LoadCheckpoints)
 
 				dragging = false
 				buildmodeinputs[KEY_G]()
