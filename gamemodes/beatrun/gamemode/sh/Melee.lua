@@ -112,11 +112,6 @@ meleedata[MELEE_JUMPCOILKICK] = {
 	Angle(-5, 0, -2.5), 70
 }
 
-local doors = {
-	prop_door_rotating = true,
-	func_door_rotating = true
-}
-
 local function KeyMelee(ply, mv)
 	return mv:KeyPressed(IN_ALT2) or mv:KeyPressed(IN_ATTACK) and ply:UsingRH()
 end
@@ -263,33 +258,7 @@ local function MeleeThink(ply, mv, cmd)
 					--if ply:GetMelee() == MELEE_JUMPCOILKICK then ent:SetVelocity(ply.MeleeDir * 220 + Vector(0, 0, 50)) end
 				end
 
-				if doors[ent:GetClass()] then
-					if ent:GetInternalVariable("m_bLocked") then return end
-
-					local speed = ent:GetInternalVariable("speed")
-
-					if not ent.oldspeed then
-						ent.oldspeed = speed
-						ent.bashdelay = 0
-					end
-
-					ent:SetSaveValue("speed", ent.oldspeed * 4)
-					ent:Use(ply)
-					ent.bashdelay = CurTime() + 1
-					ent:SetCycle(1)
-					ent:Fire("Lock")
-
-					timer.Simple(1, function()
-						if IsValid(ent) then
-							ent:SetSaveValue("speed", ent.oldspeed)
-							ent:Fire("Unlock")
-						end
-					end)
-
-					ent:EmitSound("Door.Barge")
-
-					return false
-				end
+				if Beatrun_BashDoor(ply, ent) then return end
 			end
 
 			if game.SinglePlayer() or CLIENT and IsFirstTimePredicted() then
