@@ -67,7 +67,7 @@ function ENT:Reached(ply)
 		ply:SaveParkourState()
 
 		net.Start("Checkpoint_Hit")
-			net.WriteUInt(ply:GetNW2Int("CPNum", 1), 8)
+			net.WriteUInt(ply:GetNW2Int("CPNum", 1), 10)
 		net.Send(ply)
 
 		if game.IsDedicated() then ply:AddXP(5) end

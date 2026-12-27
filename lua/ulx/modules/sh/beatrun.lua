@@ -174,7 +174,7 @@ end
 
 local tpcp = ulx.command(CATEGORY_NAME, "ulx tpcp", ulx.tpcp, "!tpcp")
 tpcp:addParam({ type = ULib.cmds.PlayerArg })
-tpcp:addParam({ type = ULib.cmds.NumArg, min = 1, max = 255, hint = "checkpoint", ULib.cmds.round })
+tpcp:addParam({ type = ULib.cmds.NumArg, min = 1, max = 512, hint = "checkpoint", ULib.cmds.round })
 tpcp:defaultAccess(ULib.ACCESS_ADMIN)
 tpcp:help("Teleports a player to a checkpoint, counting it as passed")
 

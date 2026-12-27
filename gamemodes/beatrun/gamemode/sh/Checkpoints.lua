@@ -76,7 +76,7 @@ if CLIENT then
 		table.insert(cptimes, timetaken)
 
 		lastcptime = CurTime()
-		CheckpointNumber = net.ReadUInt(8)
+		CheckpointNumber = net.ReadUInt(10)
 
 		if blinded then
 			LocalPlayer():EmitSound("good.wav", 75, 75)
