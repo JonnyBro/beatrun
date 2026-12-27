@@ -14,78 +14,21 @@ if SERVER then
 		print("[Beatrun Spawn Logs] " .. decisionType .. " | player: " .. name .. " | allowed: " .. tostring(allowed) .. " | reason: " .. reason)
 	end
 
-	local function CanPlayerSpawnProps(ply)
+	local function CanPlayerSpawn(ply, logType, convar, eventSetting)
 		if not IsValid(ply) then return false end
 
-		if ply.BuildMode then
-			logSpawnDecision(ply, "Prop", true, "Build mode")
+		if logType == "Prop" and ply.BuildMode then
+			logSpawnDecision(ply, logType, true, "Build mode")
 			return true
 		end
-
-		if ply:IsAdmin() then
-			logSpawnDecision(ply, "Prop", true, "Admin")
-			return true
-		end
-
-		if allowPropSpawn:GetBool() then
-			logSpawnDecision(ply, "Prop", true, "Beatrun_AllowPropSpawn is enabled")
-			return true
-		end
-
-		if not GetGlobalBool("GM_EVENTMODE", false) then
-			logSpawnDecision(ply, "Prop", false, "No event started")
-			return false
-		end
-
-		if not GetGlobalBool("EM_AllowProps", false) then
-			logSpawnDecision(ply, "Prop", false, "Not currently allowed in event")
-			return false
-		end
-
-		logSpawnDecision(ply, "Prop", true, "Allowed in event")
-		return true
-	end
-
-	local function CanPlayerSpawnWeapons(ply)
-		if not IsValid(ply) then return false end
-
-		if ply:IsAdmin() then
-			logSpawnDecision(ply, "Weapon", true, "Admin")
-			return true
-		end
-
-		if allowWeaponSpawn:GetBool() then
-			logSpawnDecision(ply, "Weapon", true, "Beatrun_AllowWeaponSpawn is enabled")
-			return true
-		end
-
-		if not GetGlobalBool("GM_EVENTMODE", false) then
-			logSpawnDecision(ply, "Weapon", false, "No event started")
-			return false
-		end
-
-		if not GetGlobalBool("EM_AllowWeapons", false) then
-			logSpawnDecision(ply, "Weapon", false, "Not currently allowed in event")
-			return false
-		end
-
-		logSpawnDecision(ply, "Weapon", true, "Allowed in event")
-		return true
-	end
-
-	local function CanPlayerSpawnEntities(ply, logType, eventSetting)
-		logType = logType or "Entity"
-		eventSetting = eventSetting or "EM_AllowEntities"
-
-		if not IsValid(ply) then return false end
 
 		if ply:IsAdmin() then
 			logSpawnDecision(ply, logType, true, "Admin")
 			return true
 		end
 
-		if allowEntitiesSpawn:GetBool() then
-			logSpawnDecision(ply, logType, true, "Beatrun_AllowEntitiesSpawn is enabled")
+		if convar:GetBool() then
+			logSpawnDecision(ply, logType, true, convar:GetName() .. " is enabled")
 			return true
 		end
 
@@ -103,6 +46,10 @@ if SERVER then
 		return true
 	end
 
+	local function CanPlayerSpawnProps(ply) return CanPlayerSpawn(ply, "Prop", allowPropSpawn, "EM_AllowProps") end
+	local function CanPlayerSpawnWeapons(ply) return CanPlayerSpawn(ply, "Weapon", allowWeaponSpawn, "EM_AllowWeapons") end
+	local function CanPlayerSpawnEntities(ply) return CanPlayerSpawn(ply, "Entity", allowEntitiesSpawn, "EM_AllowEntities") end
+
 	hook.Add("PlayerSpawnProp", "Beatrun_CanSpawnProps1", function(ply) return CanPlayerSpawnProps(ply) end)
 	hook.Add("PlayerSpawnObject", "Beatrun_CanSpawnObjects", function(ply) return CanPlayerSpawnProps(ply) end)
 
@@ -113,7 +60,7 @@ if SERVER then
 	hook.Add("PlayerSpawnNPC", "Beatrun_CanSpawnNPCs", function(ply) return CanPlayerSpawnEntities(ply) end)
 	hook.Add("PlayerSpawnRagdoll", "Beatrun_CanSpawnRagdolls", function(ply) return CanPlayerSpawnEntities(ply) end)
 	hook.Add("PlayerSpawnSENT", "Beatrun_CanSpawnSENTs", function(ply) return CanPlayerSpawnEntities(ply) end)
-	hook.Add("PlayerSpawnVehicle", "Beatrun_CanSpawnVehicles", function(ply) return CanPlayerSpawnEntities(ply, "Vehicle", "EM_AllowVehicles") end)
+	hook.Add("PlayerSpawnVehicle", "Beatrun_CanSpawnVehicles", function(ply) return CanPlayerSpawn(ply, "Vehicle", allowEntitiesSpawn, "EM_AllowVehicles") end)
 end
 
 if CLIENT then
