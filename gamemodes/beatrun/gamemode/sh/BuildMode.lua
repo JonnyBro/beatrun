@@ -1236,6 +1236,9 @@ if SERVER then
 
 		if entities then
 			for _, v in ipairs(entities) do
+				-- Old courses have their checkpoints here too, without a number
+				if v.ent == "tt_cp" then continue end
+
 				local a = ents.Create(v.ent)
 				if not IsValid(a) then continue end
 
@@ -1570,7 +1573,7 @@ if CLIENT then
 						ang = v:GetAngles(),
 						hr = hr
 					})
-				elseif buildmode_ents[class] then
+				elseif buildmode_ents[class] and class ~= "tt_cp" then
 					local index = table.insert(save[6], {
 						ent = class,
 						pos = v:GetPos(),
