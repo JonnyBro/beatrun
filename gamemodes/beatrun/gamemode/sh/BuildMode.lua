@@ -594,8 +594,6 @@ if SERVER then
 
 	net.Receive("Course_Stop", Course_Stop)
 
-	buildmode_placed = buildmode_placed or {}
-
 	local function SpawnBuildProp(model, pos, ang, hr)
 		local a = ents.Create("prop_physics")
 		a:SetModel(model)
@@ -834,7 +832,6 @@ if SERVER then
 
 				if IsValid(ent) then
 					table.insert(inverse.ents, ent)
-					table.insert(buildmode_placed, ent)
 
 					ply.BuildModeRemap[snap.source] = ent
 					count = count + 1
@@ -928,8 +925,6 @@ if SERVER then
 			phys:Sleep()
 		end
 
-		table.insert(buildmode_placed, ent)
-
 		PushUndo(ply, { kind = "create", ents = { ent } })
 	end)
 
@@ -945,7 +940,6 @@ if SERVER then
 		end
 
 		SetSpawnPose(ent, ent:GetPos(), ent:GetAngles())
-		table.insert(buildmode_placed, ent)
 
 		PushUndo(ply, { kind = "create", ents = { ent } })
 	end
@@ -1036,8 +1030,6 @@ if SERVER then
 				entplacefunc[prop](a, vecextra, vec)
 			end
 		end
-
-		table.insert(buildmode_placed, a)
 
 		PushUndo(ply, { kind = "create", ents = { a } })
 	end)
@@ -2196,8 +2188,6 @@ if CLIENT then
 		timer.Simple(2, function()
 			hook.Add("OnEntityCreated", "BuildModeProps", function(ent)
 				if not ent:GetNW2Bool("BRProtected") and ent:GetClass() == "prop_physics" or buildmode_ents[ent:GetClass()] or ent:IsNPC() or ent:IsVehicle() then
-					if not BuildMode then ent.buildmode_placed_manually = true end
-
 					table.insert(buildmode_placed, ent)
 				end
 			end)
