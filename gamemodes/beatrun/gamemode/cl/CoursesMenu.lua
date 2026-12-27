@@ -265,9 +265,8 @@ local function WrapText(text, font, width)
 	return lines
 end
 
-local function OpenCourseSaveMenu()
+local function ShowCourseSaveMenu(data)
 	local frame = CreatePopup("#beatrun.coursesmenu.localpage.savecourse", 460, 400)
-	local data = CourseData()
 	local hasKey = GetToken() ~= nil
 	local padL, padT, padR, padB = frame:GetDockPadding()
 	local width = frame:GetWide() - padL - padR
@@ -403,24 +402,25 @@ local function OpenCourseSaveMenu()
 	end
 
 	local function Finish(name, speed, updateCode, upload, replaceFile)
-		local saved = SaveCourse(name, speed)
-		if not saved then return end
+		SaveCourse(name, speed, function(saved)
+			if not saved then return end
 
-		local path = localDir .. saved .. ".txt"
+			local path = localDir .. saved .. ".txt"
 
-		notification.AddLegacy(L("beatrun.coursesmenu.notification.save.success"):format(path), NOTIFY_GENERIC, 6)
+			notification.AddLegacy(L("beatrun.coursesmenu.notification.save.success"):format(path), NOTIFY_GENERIC, 6)
 
-		if replaceFile and replaceFile ~= saved .. ".txt" then file.Delete(localDir .. replaceFile, "DATA") end
+			if replaceFile and replaceFile ~= saved .. ".txt" then file.Delete(localDir .. replaceFile, "DATA") end
 
-		localCourseFile = saved .. ".txt"
+			localCourseFile = saved .. ".txt"
 
-		if IsValid(LocalPanel) then BuildLocalPage() end
+			if IsValid(LocalPanel) then BuildLocalPage() end
 
-		if updateCode then
-			OpenConfirmPopup("#beatrun.coursesmenu.save.updateconfirm.title", L("beatrun.coursesmenu.save.updateconfirm"):format(updateCode), function() UploadCourseFile(path, updateCode) end, true, 220)
-		elseif upload then
-			UploadCourseFile(path)
-		end
+			if updateCode then
+				OpenConfirmPopup("#beatrun.coursesmenu.save.updateconfirm.title", L("beatrun.coursesmenu.save.updateconfirm"):format(updateCode), function() UploadCourseFile(path, updateCode) end, true, 220)
+			elseif upload then
+				UploadCourseFile(path)
+			end
+		end)
 	end
 
 	local function AskReplace(oldFile, sameName, onChoice)
@@ -496,6 +496,10 @@ local function OpenCourseSaveMenu()
 
 	entry:RequestFocus()
 	entry:SetCaretPos(#entry:GetValue())
+end
+
+local function OpenCourseSaveMenu()
+	RequestCourse("", 0, function(json) ShowCourseSaveMenu(Beatrun_ParseCourse(json)) end)
 end
 
 function OpenConfirmPopup(title, message, onConfirm, danger, height)

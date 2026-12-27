@@ -234,9 +234,10 @@ entplacefunc_cl = {
 	end
 }
 
+-- After a drag StartPos catches up with GetPos only in Think, on the server it can take 5 seconds
 entsavefunc = {
 	br_zipline = function(self, tbl)
-		tbl.StartPos = self:GetStartPos()
+		tbl.StartPos = self:GetPos()
 		tbl.EndPos = self:GetEndPos()
 		tbl.TwoWay = self:GetTwoWay()
 	end,
@@ -247,7 +248,7 @@ entsavefunc = {
 		tbl.BalanceLength = self:GetBalanceLength()
 	end,
 	br_swingrope = function(self, tbl)
-		tbl.StartPos = self:GetStartPos()
+		tbl.StartPos = self:GetPos()
 		tbl.EndPos = self:GetEndPos()
 	end
 }
@@ -544,6 +545,61 @@ function Beatrun_CheckCourseData(data)
 	return Beatrun_ValidateCourse(Beatrun_ParseCourse(json))
 end
 
+-- Sends to the server if there is no ply
+local function SendCourseChunks(message, data, ply)
+	local count = math.ceil(#data / COURSE_CHUNK_SIZE)
+	local index = 0
+	local timername = "BeatrunSendCourse" .. (ply and ply:EntIndex() or "")
+
+	local function SendChunk()
+		if ply and not IsValid(ply) then return timer.Remove(timername) end
+
+		index = index + 1
+
+		local chunk = string.sub(data, (index - 1) * COURSE_CHUNK_SIZE + 1, index * COURSE_CHUNK_SIZE)
+
+		net.Start(message)
+			net.WriteUInt(index, 8)
+			net.WriteUInt(count, 8)
+			net.WriteUInt(#chunk, 16)
+			net.WriteData(chunk, #chunk)
+		if ply then net.Send(ply) else net.SendToServer() end
+
+		if CLIENT and index == count then LoadCheckpoints() end
+	end
+
+	-- Replaces the timer of a course that is still being sent
+	timer.Remove(timername)
+	SendChunk()
+
+	if count > 1 then timer.Create(timername, 0.1, count - 1, SendChunk) end
+end
+
+-- Keeps the parts in holder.CourseChunks, returns the whole data after the last one
+local function ReadCourseChunk(holder)
+	local index = net.ReadUInt(8)
+	local count = net.ReadUInt(8)
+	local size = net.ReadUInt(16)
+
+	if index == 1 then holder.CourseChunks = {} end
+
+	local chunks = holder.CourseChunks
+
+	if not chunks or index ~= #chunks + 1 or index > count or count > COURSE_MAX_CHUNKS or size > COURSE_CHUNK_SIZE then
+		holder.CourseChunks = nil
+
+		return print("[BR] Error while receiving a course")
+	end
+
+	chunks[index] = net.ReadData(size)
+
+	if index < count then return end
+
+	holder.CourseChunks = nil
+
+	return table.concat(chunks)
+end
+
 if SERVER then
 	util.AddNetworkString("BuildMode")
 	util.AddNetworkString("BuildMode_Place")
@@ -555,6 +611,7 @@ if SERVER then
 	util.AddNetworkString("BuildMode_Checkpoint")
 	util.AddNetworkString("BuildMode_SetSpawn")
 	util.AddNetworkString("BuildMode_ReadCourse")
+	util.AddNetworkString("BuildMode_SaveCourse")
 	util.AddNetworkString("BuildMode_Sync")
 	util.AddNetworkString("Course_Stop")
 	util.AddNetworkString("BuildMode_Undo")
@@ -952,8 +1009,12 @@ if SERVER then
 		TagSpawnMenuEntity(ply, ent, "npc:" .. tostring(ent.NPCName or ent:GetClass()))
 	end)
 
+	local function CanBuild(ply)
+		return ply.BuildMode or ply:IsSuperAdmin() or ply.BuildModePerm
+	end
+
 	function BuildMode_Toggle(ply)
-		if not ply.BuildMode and not ply:IsSuperAdmin() and not ply.BuildModePerm then return end
+		if not CanBuild(ply) then return end
 
 		ply.BuildMode = not ply.BuildMode
 		ply:SetNoTarget(ply.BuildMode)
@@ -1171,27 +1232,10 @@ if SERVER then
 	function Beatrun_ReadCourseNet(len, ply)
 		if not ply:IsSuperAdmin() then return end
 
-		local index = net.ReadUInt(8)
-		local count = net.ReadUInt(8)
-		local size = net.ReadUInt(16)
+		local compressed = ReadCourseChunk(ply)
+		if not compressed then return end
 
-		if index == 1 then ply.CourseChunks = {} end
-
-		local chunks = ply.CourseChunks
-
-		if not chunks or index ~= #chunks + 1 or index > count or count > COURSE_MAX_CHUNKS or size > COURSE_CHUNK_SIZE then
-			ply.CourseChunks = nil
-
-			return print("[BR] Error while receiving a course")
-		end
-
-		chunks[index] = net.ReadData(size)
-
-		if index < count then return end
-
-		ply.CourseChunks = nil
-
-		local data = util.Decompress(table.concat(chunks), COURSE_MAX_SIZE)
+		local data = util.Decompress(compressed, COURSE_MAX_SIZE)
 
 		if not data then return print("[BR] Error while loading a course") end
 
@@ -1306,6 +1350,72 @@ if SERVER then
 	end
 
 	net.Receive("BuildMode_ReadCourse", Beatrun_ReadCourseNet)
+
+	function CourseData(name, speed)
+		-- [1] = Props, [2] = Checkpoints, [3] = Starting pos, [4] = Starting angle, [5] = Name, [6] = Entities, [7] = Restricted player's speed (0 = unrestricted), [8] = Vehicles and NPCs
+		local save = { {}, {}, Course_StartPos, Course_StartAng, name or os.date("%H:%M:%S - %Y/%m/%d", os.time()), {}, speed or 0, {} }
+
+		for _, v in ipairs(ents.GetAll()) do
+			-- Entities of the map itself come back with CleanUpMap, saving them would make copies
+			if not v:GetNW2Bool("BRProtected") and not v:CreatedByMap() then
+				local class = v:GetClass()
+				local spawnable = BuildModeEntitySpawnable(v)
+
+				if spawnable then
+					table.insert(save[8], {
+						id = spawnable,
+						pos = v:GetNW2Vector("BRSpawnPos", v:GetPos()),
+						ang = v:GetNW2Angle("BRSpawnAng", v:GetAngles()),
+						weapon = v:IsNPC() and v:GetNW2String("BRWeapon") or nil,
+						noai = v:IsNPC() and v:GetNW2Bool("BRNoAI") or nil
+					})
+				elseif class == "prop_physics" then
+					local hr = false
+
+					if v:GetMaterial() == "medge/redplainplastervertex" then hr = true end
+
+					table.insert(save[1], {
+						model = v:GetModel():lower(),
+						pos = v:GetPos(),
+						ang = v:GetAngles(),
+						hr = hr
+					})
+				elseif buildmode_ents[class] and class ~= "tt_cp" then
+					local index = table.insert(save[6], {
+						ent = class,
+						pos = v:GetPos(),
+						ang = v:GetAngles()
+					})
+
+					if entsavefunc[class] then
+						entsavefunc[class](v, save[6][index])
+					end
+				end
+			end
+		end
+
+		-- Numbers can have gaps after deleting a checkpoint
+		local cps = ents.FindByClass("tt_cp")
+		table.sort(cps, function(a, b) return a:GetCPNum() < b:GetCPNum() end)
+
+		for _, v in ipairs(cps) do
+			if v:GetCPNum() > 0 then table.insert(save[2], v:GetPos()) end
+		end
+
+		return save
+	end
+
+	net.Receive("BuildMode_SaveCourse", function(len, ply)
+		if not CanBuild(ply) then
+			ply:SendLua([[notification.AddLegacy("#beatrun.coursesmenu.notification.save.notallowed", NOTIFY_ERROR, 5)]])
+
+			return
+		end
+
+		local save = CourseData(net.ReadString(), net.ReadUInt(11))
+
+		SendCourseChunks("BuildMode_SaveCourse", util.Compress(util.TableToJSON(save)), ply)
+	end)
 
 	net.Receive("BuildMode_Drag", function(len, ply)
 		if not ply.BuildMode then return end
@@ -1570,77 +1680,45 @@ if CLIENT then
 		playerstart:DrawModel()
 	end
 
-	function CourseData(name, speed)
-		-- [1] = Props, [2] = Checkpoints, [3] = Starting pos, [4] = Starting angle, [5] = Name, [6] = Entities, [7] = Restricted player's speed (0 = unrestricted), [8] = Vehicles and NPCs
-		local save = { {}, {}, Course_StartPos, Course_StartAng, name or os.date("%H:%M:%S - %Y/%m/%d", os.time()), {}, speed or 0, {} }
+	local courseholder = {}
+	local coursecallback
 
-		for _, v in pairs(buildmode_placed) do
-			if not IsValid(v) then continue end
+	-- The server builds the course: far entities don't reach the client or have old positions on it
+	function RequestCourse(name, speed, callback)
+		coursecallback = callback
 
-			if not v:GetNW2Bool("BRProtected") then
-				local class = v:GetClass()
-				local spawnable = BuildModeEntitySpawnable(v)
-
-				if spawnable then
-					table.insert(save[8], {
-						id = spawnable,
-						pos = v:GetNW2Vector("BRSpawnPos", v:GetPos()),
-						ang = v:GetNW2Angle("BRSpawnAng", v:GetAngles()),
-						weapon = v:IsNPC() and v:GetNW2String("BRWeapon") or nil,
-						noai = v:IsNPC() and v:GetNW2Bool("BRNoAI") or nil
-					})
-				elseif class == "prop_physics" then
-					local hr = false
-
-					if v:GetMaterial() == "medge/redplainplastervertex" then hr = true end
-
-					table.insert(save[1], {
-						model = v:GetModel():lower(),
-						pos = v:GetPos(),
-						ang = v:GetAngles(),
-						hr = hr
-					})
-				elseif buildmode_ents[class] and class ~= "tt_cp" then
-					local index = table.insert(save[6], {
-						ent = class,
-						pos = v:GetPos(),
-						ang = v:GetAngles()
-					})
-
-					if entsavefunc[class] then
-						entsavefunc[class](v, save[6][index])
-					end
-				end
-			end
-		end
-
-		-- Numbers can have gaps after deleting a checkpoint
-		local cps = ents.FindByClass("tt_cp")
-		table.sort(cps, function(a, b) return a:GetCPNum() < b:GetCPNum() end)
-
-		for _, v in ipairs(cps) do
-			if v:GetCPNum() > 0 then table.insert(save[2], v:GetPos()) end
-		end
-
-		return save
+		net.Start("BuildMode_SaveCourse")
+			net.WriteString(name)
+			net.WriteUInt(speed or 0, 11)
+		net.SendToServer()
 	end
 
-	function SaveCourse(name, speed)
-		local save = CourseData(name, speed)
-		local jsonsave = util.TableToJSON(save)
-		local id = util.CRC(jsonsave)
-		local dir = string.format("beatrun/courses/%s/", game.GetMap())
+	net.Receive("BuildMode_SaveCourse", function()
+		local data = ReadCourseChunk(courseholder)
+		if not data or not coursecallback then return end
 
-		file.CreateDir(dir)
+		local callback = coursecallback
+		coursecallback = nil
 
-		local saved = file.Write(dir .. id .. ".txt", util.Compress(jsonsave))
+		callback(util.Decompress(data))
+	end)
 
-		return saved and id or nil
+	function SaveCourse(name, speed, callback)
+		RequestCourse(name, speed, function(json)
+			local id = util.CRC(json)
+			local dir = string.format("beatrun/courses/%s/", game.GetMap())
+
+			file.CreateDir(dir)
+
+			local saved = file.Write(dir .. id .. ".txt", util.Compress(json))
+
+			callback(saved and id or nil)
+		end)
 	end
 
-	concommand.Add("beatrun_checkcourse", function()
-		local save = CourseData("check")
-		local course, err = Beatrun_CheckCourseData(util.Compress(util.TableToJSON(save)))
+	local function CheckCourse(json)
+		local save = Beatrun_ParseCourse(json)
+		local course, err = Beatrun_ValidateCourse(save)
 
 		if not course then return print("[BR] This course won't load: " .. err) end
 
@@ -1655,7 +1733,9 @@ if CLIENT then
 		for _, v in ipairs(lists) do
 			print(string.format("[BR] %s: %d placed, %d saved%s", v[1], v[2], v[3], v[2] == v[3] and "" or " - SOME ARE LOST"))
 		end
-	end)
+	end
+
+	concommand.Add("beatrun_checkcourse", function() RequestCourse("check", 0, CheckCourse) end)
 
 	local function IsCourseLoadable(data)
 		local course, err = Beatrun_CheckCourseData(data)
@@ -1665,32 +1745,6 @@ if CLIENT then
 		print("[BR] Course rejected: " .. err)
 
 		return false
-	end
-
-	local function SendCourse(data)
-		local count = math.ceil(#data / COURSE_CHUNK_SIZE)
-		local index = 0
-
-		local function SendChunk()
-			index = index + 1
-
-			local chunk = string.sub(data, (index - 1) * COURSE_CHUNK_SIZE + 1, index * COURSE_CHUNK_SIZE)
-
-			net.Start("BuildMode_ReadCourse")
-				net.WriteUInt(index, 8)
-				net.WriteUInt(count, 8)
-				net.WriteUInt(#chunk, 16)
-				net.WriteData(chunk, #chunk)
-			net.SendToServer()
-
-			if index == count then LoadCheckpoints() end
-		end
-
-		-- Replaces the timer of a course that is still being sent
-		timer.Remove("BeatrunSendCourse")
-		SendChunk()
-
-		if count > 1 then timer.Create("BeatrunSendCourse", 0.1, count - 1, SendChunk) end
 	end
 
 	function LoadCourse(filename)
@@ -1706,13 +1760,13 @@ if CLIENT then
 
 		if not IsCourseLoadable(raw) then return end
 
-		SendCourse(save)
+		SendCourseChunks("BuildMode_ReadCourse", save)
 	end
 
 	function LoadCourseRaw(data)
 		if not data or not IsCourseLoadable(data) then return false end
 
-		SendCourse(data)
+		SendCourseChunks("BuildMode_ReadCourse", data)
 
 		return true
 	end
