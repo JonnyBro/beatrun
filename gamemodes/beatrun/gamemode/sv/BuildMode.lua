@@ -1,0 +1,837 @@
+local inf = math.huge
+
+util.AddNetworkString("BuildMode")
+util.AddNetworkString("BuildMode_Place")
+util.AddNetworkString("BuildMode_Drag")
+util.AddNetworkString("BuildMode_Duplicate")
+util.AddNetworkString("BuildMode_Delete")
+util.AddNetworkString("BuildMode_Highlight")
+util.AddNetworkString("BuildMode_ReadSave")
+util.AddNetworkString("BuildMode_Checkpoint")
+util.AddNetworkString("BuildMode_SetSpawn")
+util.AddNetworkString("BuildMode_ReadCourse")
+util.AddNetworkString("BuildMode_SaveCourse")
+util.AddNetworkString("BuildMode_Sync")
+util.AddNetworkString("Course_Stop")
+util.AddNetworkString("BuildMode_Undo")
+util.AddNetworkString("BuildMode_Redo")
+util.AddNetworkString("BuildMode_Undone")
+util.AddNetworkString("BuildMode_ToggleAI")
+
+function Course_Sync(ply)
+	net.Start("BuildMode_Sync")
+		net.WriteFloat(Course_StartPos.x)
+		net.WriteFloat(Course_StartPos.y)
+		net.WriteFloat(Course_StartPos.z)
+		net.WriteFloat(Course_StartAng)
+		net.WriteString(Course_Name)
+		net.WriteString(Course_ID)
+		net.WriteInt(Course_Speed, 11)
+	if ply then net.Send(ply) else net.Broadcast() end
+end
+
+function Course_Stop(len, ply)
+	if ply and not ply:IsSuperAdmin() then return end
+
+	Course_Name = ""
+	Course_ID = ""
+	Course_Speed = 0
+
+	for _, plr in ipairs(player.GetAll()) do
+		if plr.BuildMode then BuildMode_Toggle(plr) end
+
+		plr.BuildModeUndo = nil
+		plr.BuildModeRedo = nil
+	end
+
+	game.CleanUpMap()
+	Course_Sync()
+end
+
+net.Receive("Course_Stop", Course_Stop)
+
+local function SpawnBuildProp(model, pos, ang, hr)
+	local a = ents.Create("prop_physics")
+	a:SetModel(model)
+	a.hr = hr
+
+	BuildModeCustomPropMat(a)
+
+	a:SetPos(pos)
+	a:SetAngles(ang)
+	a:Spawn()
+
+	local phys = a:GetPhysicsObject()
+
+	if IsValid(phys) then
+		phys:EnableMotion(false)
+		phys:Sleep()
+	end
+
+	a:PhysicsDestroy()
+	a:SetHealth(inf)
+
+	return a
+end
+
+function BuildModeSetNPCAI(ent, enabled)
+	ent:SetNW2Bool("BRNoAI", not enabled)
+
+	-- No think function freezes the NPC in place, ai_disabled would affect every NPC on the server
+	if enabled then
+		ent:RemoveEFlags(EFL_NO_THINK_FUNCTION)
+	else
+		ent:AddEFlags(EFL_NO_THINK_FUNCTION)
+	end
+end
+
+local function SetSpawnPose(ent, pos, ang)
+	ent:SetNW2Vector("BRSpawnPos", pos)
+	ent:SetNW2Angle("BRSpawnAng", ang)
+end
+
+local function SpawnSpawnable(id, pos, ang, weapon, noai)
+	local kind, name, data = BuildModeSpawnable(id)
+	if not kind then return end
+
+	local ent = ents.Create(data.Class)
+	if not IsValid(ent) then return end
+
+	local model = BuildModeSpawnableModel(data)
+
+	if kind == "vehicle" then
+		ent:SetModel(model)
+
+		for k, v in pairs(data.KeyValues or {}) do ent:SetKeyValue(k, v) end
+
+		ent:SetPos(pos)
+		ent:SetAngles(ang)
+		ent:Spawn()
+		ent:Activate()
+
+		if data.Members then table.Merge(ent, data.Members) end
+		if ent.SetVehicleClass then ent:SetVehicleClass(name) end
+
+		ent.VehicleName = name
+		ent.VehicleTable = data
+		ent.ClassOverride = data.Class
+	else
+		ang = Angle(0, ang.y, 0)
+
+		if data.Model then ent:SetModel(model) end
+		if data.Material then ent:SetMaterial(data.Material) end
+
+		for k, v in pairs(data.KeyValues or {}) do ent:SetKeyValue(k, v) end
+
+		local flags = data.TotalSpawnFlags or bit.bor(SF_NPC_FADE_CORPSE, SF_NPC_ALWAYSTHINK, data.SpawnFlags or 0)
+		ent:SetKeyValue("spawnflags", flags)
+		ent.SpawnFlags = flags
+
+		if weapon == nil and data.Weapons then weapon = table.Random(data.Weapons) end
+
+		if isstring(weapon) and weapon ~= "" and weapon ~= "none" then
+			ent:SetKeyValue("additionalequipment", weapon)
+			ent.Equipment = weapon
+		end
+
+		ent:SetNW2String("BRWeapon", weapon or "")
+		ent:SetPos(pos)
+		ent:SetAngles(ang)
+		ent:Spawn()
+		ent:Activate()
+
+		ent.NPCName = name
+
+		if data.Model and string.lower(ent:GetModel() or "") ~= string.lower(model) then ent:SetModel(model) end
+		if data.Skin then ent:SetSkin(data.Skin) end
+
+		if data.Health then
+			ent:SetHealth(data.Health)
+			ent:SetMaxHealth(data.Health)
+		end
+
+		for k, v in pairs(data.BodyGroups or {}) do ent:SetBodygroup(k, v) end
+
+		BuildModeSetNPCAI(ent, not noai)
+	end
+
+	ent:SetNW2String("BRSpawnable", id)
+	SetSpawnPose(ent, pos, ang)
+
+	return ent
+end
+
+BuildModeSpawnSpawnable = SpawnSpawnable
+
+local UNDO_LIMIT = 50
+
+local function IsBuildEntity(ent)
+	return IsValid(ent) and (ent:GetClass() == "prop_physics" or buildmode_ents[ent:GetClass()] ~= nil or BuildModeEntitySpawnable(ent) ~= nil)
+end
+
+local REVERT_OP = {
+	create = "delete",
+	remove = "restore",
+	move = "setpos",
+	highlight = "togglehr",
+	ai = "toggleai"
+}
+
+local function PushUndo(ply, action)
+	ply.BuildModeUndo = ply.BuildModeUndo or {}
+	ply.BuildModeRedo = {}
+
+	action.label = action.kind
+	action.op = REVERT_OP[action.kind]
+
+	table.insert(ply.BuildModeUndo, action)
+
+	if #ply.BuildModeUndo > UNDO_LIMIT then table.remove(ply.BuildModeUndo, 1) end
+end
+
+local function Resolve(ply, ent)
+	local remap = ply.BuildModeRemap
+	local guard = 0
+
+	while not IsValid(ent) and remap and remap[ent] and guard < UNDO_LIMIT do
+		ent = remap[ent]
+		guard = guard + 1
+	end
+
+	return ent
+end
+
+local function SnapshotEntity(ent)
+	local spawnable = BuildModeEntitySpawnable(ent)
+
+	if spawnable then
+		return {
+			source = ent,
+			spawnable = spawnable,
+			pos = ent:GetNW2Vector("BRSpawnPos", ent:GetPos()),
+			ang = ent:GetNW2Angle("BRSpawnAng", ent:GetAngles()),
+			weapon = ent:GetNW2String("BRWeapon"),
+			noai = ent:GetNW2Bool("BRNoAI")
+		}
+	end
+
+	local class = ent:GetClass()
+	local snap = {
+		source = ent,
+		class = class,
+		ent = class,
+		model = ent:GetModel(),
+		pos = ent:GetPos(),
+		ang = ent:GetAngles(),
+		hr = ent.hr
+	}
+
+	if class == "tt_cp" then snap.cpnum = ent:GetCPNum() end
+	if entsavefunc[class] then entsavefunc[class](ent, snap) end
+
+	return snap
+end
+
+local function RestoreEntity(snap)
+	if snap.spawnable then return SpawnSpawnable(snap.spawnable, snap.pos, snap.ang, snap.weapon, snap.noai) end
+	if snap.class == "prop_physics" then return SpawnBuildProp(snap.model, snap.pos, snap.ang, snap.hr) end
+
+	local a = ents.Create(snap.class)
+	if not IsValid(a) then return end
+
+	if snap.class == "tt_cp" then
+		a:SetPos(snap.pos)
+		a:SetCPNum(snap.cpnum or 1)
+		a:Spawn()
+
+		return a
+	end
+
+	local dontsetpos = entreadfunc[snap.class] and entreadfunc[snap.class](a, snap)
+
+	if not dontsetpos then
+		a:SetPos(snap.pos)
+		a:SetAngles(snap.ang)
+	end
+
+	a:Spawn()
+
+	return a
+end
+
+local function ApplyOperation(ply, action)
+	local inverse = { label = action.label }
+	local count = 0
+
+	if action.op == "delete" then
+		inverse.op = "restore"
+		inverse.items = {}
+
+		for _, ent in ipairs(action.ents) do
+			ent = Resolve(ply, ent)
+
+			if IsBuildEntity(ent) then
+				table.insert(inverse.items, SnapshotEntity(ent))
+
+				ent:Remove()
+				count = count + 1
+			end
+		end
+	elseif action.op == "restore" then
+		inverse.op = "delete"
+		inverse.ents = {}
+
+		ply.BuildModeRemap = ply.BuildModeRemap or {}
+
+		for _, snap in ipairs(action.items) do
+			local ent = RestoreEntity(snap)
+
+			if IsValid(ent) then
+				table.insert(inverse.ents, ent)
+
+				ply.BuildModeRemap[snap.source] = ent
+				count = count + 1
+			end
+		end
+	elseif action.op == "setpos" then
+		inverse.op = "setpos"
+		inverse.items = {}
+
+		for _, item in ipairs(action.items) do
+			local ent = Resolve(ply, item.ent)
+
+			if IsValid(ent) then
+				table.insert(inverse.items, { ent = ent, pos = ent:GetPos(), ang = ent:GetAngles() })
+
+				ent:SetPos(item.pos)
+				ent:SetAngles(item.ang)
+
+				if BuildModeEntitySpawnable(ent) then SetSpawnPose(ent, item.pos, item.ang) end
+
+				count = count + 1
+			end
+		end
+	elseif action.op == "toggleai" then
+		inverse.op = "toggleai"
+		inverse.ents = {}
+
+		for _, ent in ipairs(action.ents) do
+			ent = Resolve(ply, ent)
+
+			if IsValid(ent) and ent:IsNPC() then
+				BuildModeSetNPCAI(ent, ent:GetNW2Bool("BRNoAI"))
+				table.insert(inverse.ents, ent)
+				count = count + 1
+			end
+		end
+	elseif action.op == "togglehr" then
+		inverse.op = "togglehr"
+		inverse.ents = {}
+
+		for _, ent in ipairs(action.ents) do
+			ent = Resolve(ply, ent)
+
+			if IsValid(ent) then
+				ent.hr = not ent.hr
+
+				BuildModeCustomPropMat(ent)
+				table.insert(inverse.ents, ent)
+				count = count + 1
+			end
+		end
+	end
+
+	timer.Simple(0, LoadCheckpoints)
+
+	return inverse, count
+end
+
+local function StepHistory(ply, from, to, isRedo)
+	if not ply.BuildMode then return end
+
+	local action = ply[from] and table.remove(ply[from])
+	local count = 0
+
+	if action then
+		local inverse
+		inverse, count = ApplyOperation(ply, action)
+
+		ply[to] = ply[to] or {}
+		table.insert(ply[to], inverse)
+
+		if #ply[to] > UNDO_LIMIT then table.remove(ply[to], 1) end
+	end
+
+	net.Start("BuildMode_Undone")
+		net.WriteString(action and action.label or "")
+		net.WriteUInt(count, 16)
+		net.WriteBool(isRedo)
+	net.Send(ply)
+end
+
+net.Receive("BuildMode_Undo", function(len, ply) StepHistory(ply, "BuildModeUndo", "BuildModeRedo", false) end)
+
+hook.Add("PlayerSpawnedProp", "BuildModeSpawnMenuProps", function(ply, model, ent)
+	if not ply.BuildMode or not IsValid(ent) then return end
+
+	local phys = ent:GetPhysicsObject()
+
+	if IsValid(phys) then
+		phys:EnableMotion(false)
+		phys:Sleep()
+	end
+
+	PushUndo(ply, { kind = "create", ents = { ent } })
+end)
+
+net.Receive("BuildMode_Redo", function(len, ply) StepHistory(ply, "BuildModeRedo", "BuildModeUndo", true) end)
+
+local function TagSpawnMenuEntity(ply, ent, id)
+	if not ply.BuildMode or not IsValid(ent) or not BuildModeSpawnable(id) then return end
+
+	ent:SetNW2String("BRSpawnable", id)
+	if ent:IsNPC() then
+		ent:SetNW2String("BRWeapon", ent.Equipment or "")
+		BuildModeSetNPCAI(ent, false)
+	end
+
+	SetSpawnPose(ent, ent:GetPos(), ent:GetAngles())
+
+	PushUndo(ply, { kind = "create", ents = { ent } })
+end
+
+hook.Add("PlayerSpawnedVehicle", "BuildModeSpawnMenuVehicles", function(ply, ent)
+	TagSpawnMenuEntity(ply, ent, "vehicle:" .. tostring(ent.VehicleName))
+end)
+
+hook.Add("PlayerSpawnedNPC", "BuildModeSpawnMenuNPCs", function(ply, ent)
+	TagSpawnMenuEntity(ply, ent, "npc:" .. tostring(ent.NPCName or ent:GetClass()))
+end)
+
+local function CanBuild(ply)
+	return ply.BuildMode or ply:IsSuperAdmin() or ply.BuildModePerm
+end
+
+function BuildMode_Toggle(ply)
+	if not CanBuild(ply) then return end
+
+	ply.BuildMode = not ply.BuildMode
+	ply:SetNoTarget(ply.BuildMode)
+
+	if ply.BuildMode then
+		ply:SetMoveType(MOVETYPE_NOCLIP)
+	else
+		ply:SetMoveType(MOVETYPE_WALK)
+		CheckpointNumber = 1
+	end
+
+	net.Start("BuildMode")
+		net.WriteBool(ply.BuildMode)
+	net.Send(ply)
+end
+
+concommand.Add("beatrun_buildmode", function(ply, cmd, args)
+	BuildMode_Toggle(ply)
+end)
+
+net.Receive("BuildMode_Place", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local prop = net.ReadUInt(16)
+	local custommodel, spawnable
+
+	if prop == 65535 then
+		prop = net.ReadString()
+	elseif prop == 65534 then
+		custommodel = net.ReadString()
+	elseif prop == 65533 then
+		spawnable = net.ReadString()
+	end
+
+	local x = net.ReadFloat()
+	local y = net.ReadFloat()
+	local z = net.ReadFloat()
+	local ang = net.ReadAngle()
+	local vec = Vector(x, y, z)
+	local vecextra = net.ReadVector()
+
+	local a
+
+	if spawnable then
+		local kind, _, data = BuildModeSpawnable(spawnable)
+		if not kind or (data.AdminOnly and not ply:IsAdmin()) then return end
+
+		a = SpawnSpawnable(spawnable, vec, ang, nil, net.ReadBool())
+		if not IsValid(a) then return end
+	elseif custommodel then
+		if not BuildModeIsValidModelPath(custommodel) then return end
+
+		a = SpawnBuildProp(custommodel, vec, ang)
+	elseif not isstring(prop) then
+		if not buildmode_props[prop] then return end
+
+		a = SpawnBuildProp(buildmode_props[prop], vec, ang)
+	else
+		if not buildmode_ents[prop] then return end
+
+		a = ents.Create(prop)
+		local prespawn = entplacefunc_prespawn[prop]
+
+		a:SetPos(vec)
+		a:SetAngles(ang)
+
+		if prespawn and entplacefunc[prop] then
+			entplacefunc[prop](a, vecextra, vec)
+		end
+
+		a:Spawn()
+
+		if not prespawn and entplacefunc[prop] then
+			entplacefunc[prop](a, vecextra, vec)
+		end
+	end
+
+	PushUndo(ply, { kind = "create", ents = { a } })
+end)
+
+net.Receive("BuildMode_Duplicate", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local selected = net.ReadTable()
+	local selectedents = net.ReadTable()
+	local created = {}
+
+	LoadCheckpoints()
+
+	local cpnum = table.maxn(Checkpoints)
+
+	for _, list in ipairs({ selected, selectedents }) do
+		for _, v in pairs(list) do
+			if not IsBuildEntity(v) then continue end
+
+			local snap = SnapshotEntity(v)
+			snap.pos = v:GetPos()
+			snap.ang = v:GetAngles()
+
+			if snap.cpnum then
+				cpnum = cpnum + 1
+				snap.cpnum = cpnum
+			end
+
+			local ent = RestoreEntity(snap)
+			if IsValid(ent) then table.insert(created, ent) end
+		end
+	end
+
+	LoadCheckpoints()
+
+	if #created > 0 then PushUndo(ply, { kind = "create", ents = created }) end
+end)
+
+net.Receive("BuildMode_Delete", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local selected = net.ReadTable()
+	local removed = {}
+
+	for _, v in pairs(selected) do
+		if IsBuildEntity(v) then
+			table.insert(removed, SnapshotEntity(v))
+
+			v:Remove()
+		end
+	end
+
+	if #removed > 0 then PushUndo(ply, { kind = "remove", items = removed }) end
+end)
+
+net.Receive("BuildMode_Highlight", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local selected = net.ReadTable()
+	local changed = {}
+
+	for _, v in pairs(selected) do
+		if IsValid(v) and v:GetClass() == "prop_physics" then
+			v.hr = not v.hr
+
+			BuildModeCustomPropMat(v)
+			table.insert(changed, v)
+		end
+	end
+
+	if #changed > 0 then PushUndo(ply, { kind = "highlight", ents = changed }) end
+end)
+
+net.Receive("BuildMode_ToggleAI", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local changed = {}
+
+	for _, v in pairs(net.ReadTable()) do
+		if IsBuildEntity(v) and v:IsNPC() then
+			BuildModeSetNPCAI(v, v:GetNW2Bool("BRNoAI"))
+			table.insert(changed, v)
+		end
+	end
+
+	if #changed > 0 then PushUndo(ply, { kind = "ai", ents = changed }) end
+end)
+
+net.Receive("BuildMode_ReadSave", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local a = net.ReadData(len)
+	local props = util.JSONToTable(a)
+
+	if not istable(props) then return end
+
+	local created = {}
+
+	for _, v in pairs(props) do
+		if buildmode_props[v.model] then
+			table.insert(created, SpawnBuildProp(buildmode_props[v.model], v.pos + ply:EyePos(), v.ang))
+		end
+	end
+
+	if #created > 0 then PushUndo(ply, { kind = "create", ents = created }) end
+end)
+
+net.Receive("BuildMode_Checkpoint", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local x = net.ReadFloat()
+	local y = net.ReadFloat()
+	local z = net.ReadFloat()
+
+	LoadCheckpoints()
+
+	local a = ents.Create("tt_cp")
+	a:SetPos(Vector(x, y, z))
+	a:SetCPNum(table.maxn(Checkpoints) + 1)
+	a:Spawn()
+
+	LoadCheckpoints()
+
+	PushUndo(ply, { kind = "create", ents = { a } })
+end)
+
+net.Receive("BuildMode_SetSpawn", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local x = net.ReadFloat()
+	local y = net.ReadFloat()
+	local z = net.ReadFloat()
+	local ang = net.ReadFloat()
+
+	Course_StartPos:SetUnpacked(x, y, z)
+	Course_StartAng = ang
+end)
+
+function Beatrun_ReadCourseNet(len, ply)
+	if not ply:IsSuperAdmin() then return end
+
+	local compressed = Beatrun_ReadCourseChunk(ply)
+	if not compressed then return end
+
+	local data = util.Decompress(compressed, COURSE_MAX_SIZE)
+
+	if not data then return print("[BR] Error while loading a course") end
+
+	local success, err = Beatrun_ReadCourse(data)
+	if success then return end
+
+	print("[BR] Course rejected: " .. err)
+	ply:ChatPrint("Couldn't load the course: " .. err)
+end
+
+local function IsGamemodeRunning()
+	for _, global in ipairs({ "GM_DATATHEFT", "GM_DEATHMATCH", "GM_INFECTION", "GM_EVENTMODE" }) do
+		if GetGlobalBool(global) then return true end
+	end
+
+	return false
+end
+
+-- Returns true or false and the reason
+function Beatrun_ReadCourse(data, id)
+	if IsGamemodeRunning() then return false, "stop the current gamemode first" end
+	if not isstring(data) then return false, "no data" end
+
+	local decompress = util.Decompress(data, COURSE_MAX_SIZE) or data
+	id = id or util.CRC(decompress)
+
+	local course, err = Beatrun_ValidateCourse(Beatrun_ParseCourse(decompress))
+	if not course then return false, err end
+
+	if course.dropped > 0 then print(string.format("[BR] Course %s: skipped %d invalid elements", id, course.dropped)) end
+
+	game.CleanUpMap()
+
+	local cp, pos, ang, name, entities, speed, spawnables = course.cps, course.pos, course.ang, course.name, course.entities, course.speed, course.spawnables
+
+	for _, v in ipairs(course.props) do
+		local a = ents.Create("prop_physics")
+		a.hr = v.hr
+
+		a:SetModel(v.model)
+
+		BuildModeCustomPropMat(a)
+
+		a:SetPos(v.pos)
+		a:SetAngles(v.ang)
+		a:Spawn()
+
+		local phys = a:GetPhysicsObject()
+
+		if IsValid(phys) then
+			phys:EnableMotion(false)
+			phys:Sleep()
+		end
+
+		a:PhysicsDestroy()
+		a:SetHealth(inf)
+	end
+
+	for i, v in ipairs(cp) do
+		local a = ents.Create("tt_cp")
+		a:SetPos(v)
+		a:SetCPNum(i)
+		a:Spawn()
+	end
+
+	LoadCheckpoints()
+
+	if entities then
+		for _, v in ipairs(entities) do
+			-- Old courses have their checkpoints here too, without a number
+			if v.ent == "tt_cp" then continue end
+
+			local a = ents.Create(v.ent)
+			if not IsValid(a) then continue end
+
+			local dontsetpos = nil
+
+			if entreadfunc[v.ent] then
+				dontsetpos = entreadfunc[v.ent](a, v)
+			end
+
+			if not dontsetpos then
+				a:SetPos(v.pos)
+				a:SetAngles(v.ang)
+			end
+
+			a:Spawn()
+		end
+	end
+
+	for _, v in ipairs(spawnables) do
+		SpawnSpawnable(v.id, v.pos, v.ang, v.weapon, v.noai)
+	end
+
+	Course_StartPos:Set(pos)
+
+	Course_StartAng = ang
+	Course_Name = name
+	Course_ID = id
+	Course_Speed = speed
+
+	Course_Sync()
+
+	for _, v in pairs(player.GetAll()) do
+		v:SetNW2Float("PBTime", 0)
+		v:SetNW2Int("CPNum", 1)
+		v:SetMoveType(MOVETYPE_WALK)
+		v:Spawn()
+	end
+
+	return true
+end
+
+net.Receive("BuildMode_ReadCourse", Beatrun_ReadCourseNet)
+
+function CourseData(name, speed)
+	-- [1] = Props, [2] = Checkpoints, [3] = Starting pos, [4] = Starting angle, [5] = Name, [6] = Entities, [7] = Restricted player's speed (0 = unrestricted), [8] = Vehicles and NPCs
+	local save = { {}, {}, Course_StartPos, Course_StartAng, name or os.date("%H:%M:%S - %Y/%m/%d", os.time()), {}, speed or 0, {} }
+
+	for _, v in ipairs(ents.GetAll()) do
+		-- Entities of the map itself come back with CleanUpMap, saving them would make copies
+		if not v:GetNW2Bool("BRProtected") and not v:CreatedByMap() then
+			local class = v:GetClass()
+			local spawnable = BuildModeEntitySpawnable(v)
+
+			if spawnable then
+				table.insert(save[8], {
+					id = spawnable,
+					pos = v:GetNW2Vector("BRSpawnPos", v:GetPos()),
+					ang = v:GetNW2Angle("BRSpawnAng", v:GetAngles()),
+					weapon = v:IsNPC() and v:GetNW2String("BRWeapon") or nil,
+					noai = v:IsNPC() and v:GetNW2Bool("BRNoAI") or nil
+				})
+			elseif class == "prop_physics" then
+				local hr = false
+
+				if v:GetMaterial() == "medge/redplainplastervertex" then hr = true end
+
+				table.insert(save[1], {
+					model = v:GetModel():lower(),
+					pos = v:GetPos(),
+					ang = v:GetAngles(),
+					hr = hr
+				})
+			elseif buildmode_ents[class] and class ~= "tt_cp" then
+				local index = table.insert(save[6], {
+					ent = class,
+					pos = v:GetPos(),
+					ang = v:GetAngles()
+				})
+
+				if entsavefunc[class] then
+					entsavefunc[class](v, save[6][index])
+				end
+			end
+		end
+	end
+
+	-- Numbers can have gaps after deleting a checkpoint
+	local cps = ents.FindByClass("tt_cp")
+	table.sort(cps, function(a, b) return a:GetCPNum() < b:GetCPNum() end)
+
+	for _, v in ipairs(cps) do
+		if v:GetCPNum() > 0 then table.insert(save[2], v:GetPos()) end
+	end
+
+	return save
+end
+
+net.Receive("BuildMode_SaveCourse", function(len, ply)
+	if not CanBuild(ply) then
+		ply:SendLua([[notification.AddLegacy("#beatrun.coursesmenu.notification.save.notallowed", NOTIFY_ERROR, 5)]])
+
+		return
+	end
+
+	local save = CourseData(net.ReadString(), net.ReadUInt(11))
+
+	Beatrun_SendCourseChunks("BuildMode_SaveCourse", util.Compress(util.TableToJSON(save)), ply)
+end)
+
+net.Receive("BuildMode_Drag", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local selected = net.ReadTable()
+	local moved = {}
+
+	for k, v in pairs(selected) do
+		if IsBuildEntity(k) then
+			table.insert(moved, { ent = k, pos = k:GetPos(), ang = k:GetAngles() })
+
+			k:SetPos(v.pos or k:GetPos())
+			k:SetAngles(v.ang or k:GetAngles())
+
+			if BuildModeEntitySpawnable(k) then SetSpawnPose(k, k:GetPos(), k:GetAngles()) end
+		end
+	end
+
+	if #moved > 0 then PushUndo(ply, { kind = "move", items = moved }) end
+end)

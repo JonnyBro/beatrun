@@ -1,0 +1,1230 @@
+local mousex = 0
+local mousey = 0
+
+PlaceStartPos = nil
+PlaceEndPos = nil
+local PlaceMaxs = Vector()
+local PlaceMins = Vector()
+PlaceAxisLock = 0
+
+entplacefunc_cl = {
+	tt_cp = function()
+		local svec = gui.ScreenToVector(gui.MouseX(), gui.MouseY())
+		local start = LocalPlayer():EyePos()
+
+		svec:Mul(100000)
+
+		local tr = util.QuickTrace(start, svec, LocalPlayer())
+		local pos = tr.HitPos
+
+		net.Start("BuildMode_Checkpoint")
+			net.WriteFloat(pos.x)
+			net.WriteFloat(pos.y)
+			net.WriteFloat(pos.z)
+		net.SendToServer()
+
+		timer.Simple(0.1, function()
+			LoadCheckpoints()
+		end)
+
+		BuildModePlaceDelay = CurTime() + 0.05
+
+		return true
+	end,
+	br_ladder = function()
+		if not PlaceStartPos then
+			PlaceAxisLock = 3
+			PlaceStartPos = Vector(BuildModePos)
+			PlaceMins, PlaceMaxs = GhostModel:GetRenderBounds()
+
+			return true
+		end
+
+		net.Start("BuildMode_Place")
+			net.WriteUInt(65535, 16)
+			net.WriteString(BuildModeIndex)
+			net.WriteFloat(PlaceStartPos.x)
+			net.WriteFloat(PlaceStartPos.y)
+			net.WriteFloat(PlaceStartPos.z)
+			net.WriteAngle(BuildModeAngle)
+			net.WriteVector(BuildModePos)
+		net.SendToServer()
+
+		LocalPlayer():EmitSound("buttonclick.ogg")
+
+		BuildModePlaceDelay = CurTime() + 0.05
+		PlaceStartPos = nil
+		PlaceEndPos = nil
+		PlaceAxisLock = 0
+
+		return true
+	end,
+	br_zipline = function()
+		if not PlaceStartPos then
+			PlaceAxisLock = 0
+			PlaceStartPos = Vector(BuildModePos)
+			PlaceMins, PlaceMaxs = GhostModel:GetRenderBounds()
+
+			return true
+		end
+
+		net.Start("BuildMode_Place")
+			net.WriteUInt(65535, 16)
+			net.WriteString(BuildModeIndex)
+			net.WriteFloat(PlaceStartPos.x)
+			net.WriteFloat(PlaceStartPos.y)
+			net.WriteFloat(PlaceStartPos.z)
+			net.WriteAngle(BuildModeAngle)
+			net.WriteVector(BuildModePos)
+			net.WriteBool(input.IsKeyDown(KEY_LSHIFT))
+		net.SendToServer()
+
+		LocalPlayer():EmitSound("buttonclick.ogg")
+
+		BuildModePlaceDelay = CurTime() + 0.05
+		PlaceStartPos = nil
+		PlaceEndPos = nil
+		PlaceAxisLock = 0
+
+		return true
+	end,
+	br_swingrope = function()
+		if not PlaceStartPos then
+			PlaceAxisLock = -3
+			PlaceStartPos = Vector(BuildModePos)
+			PlaceMins, PlaceMaxs = GhostModel:GetRenderBounds()
+
+			return true
+		end
+
+		net.Start("BuildMode_Place")
+			net.WriteUInt(65535, 16)
+			net.WriteString(BuildModeIndex)
+			net.WriteFloat(PlaceStartPos.x)
+			net.WriteFloat(PlaceStartPos.y)
+			net.WriteFloat(PlaceStartPos.z)
+			net.WriteAngle(BuildModeAngle)
+			net.WriteVector(BuildModePos)
+		net.SendToServer()
+
+		LocalPlayer():EmitSound("buttonclick.ogg")
+
+		BuildModePlaceDelay = CurTime() + 0.05
+		PlaceStartPos = nil
+		PlaceEndPos = nil
+		PlaceAxisLock = 0
+
+		return true
+	end,
+	br_balance = function()
+		if not PlaceStartPos then
+			PlaceAxisLock = 1
+			PlaceStartPos = Vector(BuildModePos)
+			PlaceMins, PlaceMaxs = GhostModel:GetRenderBounds()
+
+			return true
+		end
+
+		net.Start("BuildMode_Place")
+			net.WriteUInt(65535, 16)
+			net.WriteString(BuildModeIndex)
+			net.WriteFloat(PlaceStartPos.x)
+			net.WriteFloat(PlaceStartPos.y)
+			net.WriteFloat(PlaceStartPos.z)
+			net.WriteAngle(BuildModeAngle)
+			net.WriteVector(BuildModePos)
+		net.SendToServer()
+
+		LocalPlayer():EmitSound("buttonclick.ogg")
+
+		BuildModePlaceDelay = CurTime() + 0.05
+		PlaceStartPos = nil
+		PlaceEndPos = nil
+		PlaceAxisLock = 0
+
+		return true
+	end
+}
+
+BuildModePlaceDelay = 0
+BuildModePlaceAI = false
+BuildMode = false
+GhostModel = nil
+BuildModeIndex = 0
+
+local GhostColor = Color(255, 255, 255, 200)
+
+BuildModeAngle = Angle()
+BuildModePos = Vector()
+
+local usedown = false
+local mousedown = false
+local axislock = 0
+
+local axislist = { "x", "y", "z" }
+local axiscolors = { Color(255, 0, 0), Color(0, 255, 0), Color(0, 0, 255) }
+
+local axisdisplay1 = Vector()
+local axisdisplay2 = Vector()
+local camcontrol = false
+local aimvector = Vector()
+local dragstartx = 0
+local dragstarty = 0
+local dragging = false
+local dragoffset = Vector()
+
+buildmode_placed = buildmode_placed or {}
+buildmode_selected = {}
+
+local keytime = 0
+
+playerstart = IsValid(playerstart) and playerstart or ClientsideModel("models/editor/playerstart.mdl")
+playerstart:SetNoDraw(true)
+
+local playerstartang = Angle()
+local ZiplineStart = nil
+local ziplinemins = Vector(-8, -8, -8)
+local ziplinemaxs = Vector(8, 8, 8)
+
+local placedistance = 1000
+local adjustingDistance = false
+
+function BuildModeRotatedCenter(mins, maxs, ang)
+	local center = (mins + maxs) * 0.5
+	center:Rotate(ang)
+
+	return center
+end
+
+local gridsizes = { 0, 4, 8, 16, 32, 64 }
+local gridindex = 1
+
+function BuildModeGridSize()
+	return gridsizes[gridindex]
+end
+
+local function SnapToGrid(value)
+	local grid = gridsizes[gridindex]
+	if grid == 0 then return value end
+
+	return math.Round(value / grid) * grid
+end
+
+function BuildModeGetState()
+	return {
+		dragging = dragging,
+		axis = axislock > 0 and axislist[axislock] or nil,
+		distance = placedistance,
+		grid = gridsizes[gridindex],
+		camera = camcontrol,
+		secondPoint = PlaceStartPos ~= nil,
+		selected = table.Count(buildmode_selected)
+	}
+end
+
+surface.CreateFont("BuildMode", {
+	font = "D-DIN",
+	shadow = false,
+	blursize = 0,
+	underline = false,
+	rotary = false,
+	strikeout = false,
+	additive = false,
+	antialias = true,
+	extended = false,
+	scanlines = 0,
+	italic = false,
+	outline = false,
+	symbol = false,
+	weight = 500,
+	size = ScreenScale(10)
+})
+
+function BuildModeCreateGhost()
+	if not IsValid(GhostModel) then
+		GhostModel = ClientsideModel(BuildModeItemModel(BuildModeIndex), RENDERGROUP_TRANSLUCENT)
+	else
+		return
+	end
+
+	GhostModel:SetColor(GhostColor)
+	GhostModel:SetRenderMode(RENDERMODE_TRANSCOLOR)
+	GhostModel:SetNoDraw(true)
+
+	BuildModeCustomPropMat(GhostModel)
+end
+
+function BuildModeUpdateGhost()
+	if BuildModeIndex == 0 then
+		SafeRemoveEntity(GhostModel)
+
+		return
+	end
+
+	BuildModeCreateGhost()
+
+	GhostModel:SetModel(BuildModeItemModel(BuildModeIndex))
+
+	BuildModeCustomPropMat(GhostModel)
+end
+
+local trace = {}
+local tracer = {}
+
+function BuildModeGhost()
+	if ZiplineStart then
+		render.DrawWireframeBox(ZiplineStart, angle_zero, ziplinemins, ziplinemaxs, color_white, true)
+	end
+
+	if BuildModeIndex == 0 then return end
+	if BeatrunUI.IsCursorOverUI() then return end
+
+	BuildModeCreateGhost()
+
+	local ply = LocalPlayer()
+	local eyepos = ply:EyePos()
+	local eyeang = ply:EyeAngles()
+	local mins, maxs = GhostModel:GetRenderBounds()
+
+	aimvector = util.AimVector(eyeang, 133, mousex, mousey, ScrW(), ScrH())
+
+	local closer, farther = input.IsKeyDown(KEY_MINUS), input.IsKeyDown(KEY_EQUAL)
+
+	if closer or farther then
+		local speed = 400 * FrameTime() * (input.IsKeyDown(KEY_LALT) and 0.1 or 1)
+
+		if not adjustingDistance then
+			adjustingDistance = true
+
+			trace.start = eyepos
+			trace.endpos = eyepos + aimvector * 100000
+			trace.filter = ply
+			trace.output = tracer
+
+			util.TraceLine(trace)
+
+			placedistance = math.min(placedistance, eyepos:Distance(tracer.HitPos))
+		end
+
+		placedistance = math.Clamp(placedistance + (farther and speed or -speed), 16, 100000)
+	else
+		adjustingDistance = false
+	end
+
+	trace.start = eyepos
+	trace.endpos = eyepos + aimvector * (not PlaceStartPos and placedistance or PlaceStartPos:Distance(ply:GetPos()))
+	trace.filter = ply
+	trace.output = tracer
+
+	util.TraceLine(trace)
+
+	local ghostpos = tracer.HitPos
+
+	local center = Vector(ghostpos)
+	center.z = center.z + (maxs.z - mins.z) / 2
+	center.x = SnapToGrid(center.x)
+	center.y = SnapToGrid(center.y)
+
+	local origin = center - BuildModeRotatedCenter(mins, maxs, BuildModeAngle)
+
+	if axislock > 0 then
+		BuildModePos[axislist[axislock]] = origin[axislist[axislock]]
+	else
+		BuildModePos:Set(origin)
+	end
+
+	if PlaceStartPos and PlaceAxisLock and math.abs(PlaceAxisLock) > 0 then
+		local mul = PlaceAxisLock > 0 and 1 or -1
+
+		if PlaceAxisLock == 1 then
+			BuildModePos = PlaceStartPos + BuildModeAngle:Forward() * BuildModePos:Distance(PlaceStartPos) * mul
+		elseif PlaceAxisLock == 2 then
+			BuildModePos = PlaceStartPos + -BuildModeAngle:Forward() * BuildModePos:Distance(PlaceStartPos) * mul
+		else
+			BuildModePos = PlaceStartPos + BuildModeAngle:Up() * BuildModePos:Distance(PlaceStartPos) * mul
+		end
+	end
+
+	GhostModel:SetPos(BuildModePos)
+	GhostModel:SetAngles(BuildModeAngle)
+	GhostModel:DrawModel()
+
+	render.DrawWireframeBox(BuildModePos, BuildModeAngle, mins, maxs, color_white, true)
+
+	if PlaceStartPos then
+		render.DrawWireframeBox(PlaceStartPos, BuildModeAngle, PlaceMins, PlaceMaxs, BEATRUN_ACCENT, true)
+
+		render.SetColorMaterial()
+		render.DrawBeam(PlaceStartPos, BuildModePos, 2, 0, 1, BEATRUN_ACCENT)
+	end
+
+	if axislock > 0 then
+		axisdisplay1:Set(BuildModePos)
+
+		local num = axisdisplay1[axislist[axislock]]
+		axisdisplay1[axislist[axislock]] = num + 200
+
+		axisdisplay2:Set(BuildModePos)
+		axisdisplay2[axislist[axislock]] = num - 200
+
+		render.DrawLine(axisdisplay2, axisdisplay1, axiscolors[axislock])
+	end
+
+	render.DrawLine(tracer.StartPos + eyeang:Forward() * 5, ghostpos, axiscolors[3])
+end
+
+function BuildModePlayerStart()
+	playerstartang.y = Course_StartAng
+
+	playerstart:SetPos(Course_StartPos)
+	playerstart:SetAngles(playerstartang)
+	playerstart:DrawModel()
+end
+
+local courseholder = {}
+local coursecallback
+
+-- The server builds the course: far entities don't reach the client or have old positions on it
+function RequestCourse(name, speed, callback)
+	coursecallback = callback
+
+	net.Start("BuildMode_SaveCourse")
+		net.WriteString(name)
+		net.WriteUInt(speed or 0, 11)
+	net.SendToServer()
+end
+
+net.Receive("BuildMode_SaveCourse", function()
+	local data = Beatrun_ReadCourseChunk(courseholder)
+	if not data or not coursecallback then return end
+
+	local callback = coursecallback
+	coursecallback = nil
+
+	callback(util.Decompress(data))
+end)
+
+function SaveCourse(name, speed, callback)
+	RequestCourse(name, speed, function(json)
+		local id = util.CRC(json)
+		local dir = string.format("beatrun/courses/%s/", game.GetMap())
+
+		file.CreateDir(dir)
+
+		local saved = file.Write(dir .. id .. ".txt", util.Compress(json))
+
+		callback(saved and id or nil)
+	end)
+end
+
+local function CheckCourse(json)
+	local save = Beatrun_ParseCourse(json)
+	local course, err = Beatrun_ValidateCourse(save)
+
+	if not course then return print("[BR] This course won't load: " .. err) end
+
+	local checkpoints = #ents.FindByClass("tt_cp")
+	local lists = {
+		{ "props", #save[1], #course.props },
+		{ "checkpoints", checkpoints, #course.cps },
+		{ "entities", #save[6], #course.entities },
+		{ "vehicles and NPCs", #save[8], #course.spawnables }
+	}
+
+	for _, v in ipairs(lists) do
+		print(string.format("[BR] %s: %d placed, %d saved%s", v[1], v[2], v[3], v[2] == v[3] and "" or " - SOME ARE LOST"))
+	end
+end
+
+concommand.Add("beatrun_checkcourse", function() RequestCourse("check", 0, CheckCourse) end)
+
+local function IsCourseLoadable(data)
+	local course, err = Beatrun_CheckCourseData(data)
+	if course then return true end
+
+	notification.AddLegacy(language.GetPhrase("beatrun.coursesmenu.notification.invalid"):format(err), NOTIFY_ERROR, 6)
+	print("[BR] Course rejected: " .. err)
+
+	return false
+end
+
+function LoadCourse(filename)
+	local dir = string.format("beatrun/courses/%s/", game.GetMap())
+	local raw = file.Read(dir .. filename, "DATA")
+	local save = util.Compress(raw)
+
+	if not save then
+		print("NON-EXISTENT SAVE: ", filename)
+
+		return
+	end
+
+	if not IsCourseLoadable(raw) then return end
+
+	Beatrun_SendCourseChunks("BuildMode_ReadCourse", save)
+end
+
+function LoadCourseRaw(data)
+	if not data or not IsCourseLoadable(data) then return false end
+
+	Beatrun_SendCourseChunks("BuildMode_ReadCourse", data)
+
+	return true
+end
+
+net.Receive("BuildMode_Sync", function()
+	local x = net.ReadFloat()
+	local y = net.ReadFloat()
+	local z = net.ReadFloat()
+	local ang = net.ReadFloat()
+	local name = net.ReadString()
+	local id = net.ReadString()
+	local speed = net.ReadInt(11)
+
+	Course_StartPos:SetUnpacked(x, y, z)
+
+	Course_StartAng = ang
+	Course_Name = name
+	Course_ID = id or Course_ID
+	Course_Speed = speed
+end)
+
+buildmodeinputs = {
+	[KEY_R] = function()
+		if not dragging then
+			BuildModeAngle:Set(angle_zero)
+
+			return
+		end
+
+		axislock = axislock + 1
+
+		if axislock > 3 then
+			axislock = 0
+		end
+	end,
+	[KEY_X] = function()
+		local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
+
+		BuildModeAngle:RotateAroundAxis(Vector(1, 0, 0), 15 * mult)
+
+		LocalPlayer():EmitSound("buttonrollover.ogg")
+	end,
+	[KEY_C] = function()
+		local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
+
+		BuildModeAngle:RotateAroundAxis(Vector(1, 0, 0), -15 * mult)
+
+		LocalPlayer():EmitSound("buttonrollover.ogg")
+	end,
+	[KEY_V] = function()
+		local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
+
+		BuildModeAngle:RotateAroundAxis(Vector(0, 1, 0), 15 * mult)
+
+		LocalPlayer():EmitSound("buttonrollover.ogg")
+	end,
+	[KEY_B] = function()
+		local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
+
+		BuildModeAngle:RotateAroundAxis(Vector(0, 1, 0), -15 * mult)
+
+		LocalPlayer():EmitSound("buttonrollover.ogg")
+	end,
+	[KEY_F] = function()
+		if CurTime() < BuildModePlaceDelay then return end
+
+		local svec = gui.ScreenToVector(gui.MouseX(), gui.MouseY())
+		svec:Mul(100000)
+
+		local start = LocalPlayer():EyePos()
+		local tr = util.QuickTrace(start, svec, LocalPlayer())
+		local pos = tr.HitPos
+
+		net.Start("BuildMode_Checkpoint")
+			net.WriteFloat(pos.x)
+			net.WriteFloat(pos.y)
+			net.WriteFloat(pos.z)
+		net.SendToServer()
+
+		timer.Simple(0.1, function()
+			LoadCheckpoints()
+		end)
+
+		BuildModePlaceDelay = CurTime() + 0.05
+	end,
+	[KEY_S] = function()
+		if camcontrol then return end
+
+		local svec = gui.ScreenToVector(gui.MouseX(), gui.MouseY())
+		svec:Mul(100000)
+
+		local start = LocalPlayer():EyePos()
+		local tr = util.QuickTrace(start, svec, LocalPlayer())
+		local pos = tr.HitPos
+		local ang = LocalPlayer():EyeAngles().y
+
+		Course_StartPos:Set(pos)
+
+		net.Start("BuildMode_SetSpawn")
+			net.WriteFloat(pos.x)
+			net.WriteFloat(pos.y)
+			net.WriteFloat(pos.z)
+			net.WriteFloat(ang)
+		net.SendToServer()
+
+		Course_StartPos:Set(pos)
+
+		Course_StartAng = ang
+	end,
+	[KEY_D] = function(ignorecombo)
+		if (input.IsKeyDown(KEY_LSHIFT) or ignorecombo) and not camcontrol then
+			local props = {}
+			local ents = {}
+
+			for k, _ in pairs(buildmode_selected) do
+				if buildmode_ents[k:GetClass()] then
+					table.insert(ents, k)
+				else
+					table.insert(props, k)
+				end
+			end
+
+			net.Start("BuildMode_Duplicate")
+				net.WriteTable(props)
+				net.WriteTable(ents)
+			net.SendToServer()
+
+			timer.Simple(0.1, LoadCheckpoints)
+
+			dragging = false
+			buildmodeinputs[KEY_G]()
+		end
+	end,
+	[KEY_DELETE] = function()
+		if not dragging then
+			local props = {}
+
+			for k, _ in pairs(buildmode_selected) do
+				table.insert(props, k)
+				buildmode_selected[k] = nil
+			end
+
+			net.Start("BuildMode_Delete")
+				net.WriteTable(props)
+			net.SendToServer()
+		end
+	end,
+	[KEY_BACKSPACE] = function()
+		buildmodeinputs[KEY_DELETE]()
+	end,
+	[KEY_T] = function()
+		if not dragging then
+			local props = {}
+
+			for k, _ in pairs(buildmode_selected) do
+				if k:GetClass() == "prop_physics" and not buildmode_propmatsblacklist[buildmode_props_index[k:GetModel()]] then
+					table.insert(props, k)
+				end
+			end
+
+			if #props > 0 then
+				net.Start("BuildMode_Highlight")
+					net.WriteTable(props)
+				net.SendToServer()
+			end
+		end
+	end,
+	[KEY_G] = function()
+		if BuildModeIndex ~= 0 then return end
+
+		BuildModeAngle:Set(angle_zero)
+
+		dragging = not dragging
+
+		if not dragging then
+			dragging = true
+
+			dragoffset:Set(vector_origin)
+
+			buildmodeinputsmouse[MOUSE_RIGHT]()
+		else
+			local f = nil
+
+			for k, _ in pairs(buildmode_selected) do
+				f = k
+
+				break
+			end
+
+			if IsValid(f) then
+				cam.Start3D()
+					local w2s = f:GetPos():ToScreen()
+
+					input.SetCursorPos(w2s.x, w2s.y)
+				cam.End3D()
+			end
+		end
+	end,
+	[KEY_PAD_MINUS] = function()
+		if table.Count(buildmode_selected) == 0 then return end
+
+		local save = {}
+		local startpos = nil
+
+		for k, _ in pairs(buildmode_selected) do
+			startpos = startpos or k:GetPos()
+
+			if buildmode_props_index[k:GetModel()] then
+				table.insert(save, {
+					model = buildmode_props_index[k:GetModel()],
+					pos = k:GetPos() - startpos,
+					ang = k:GetAngles()
+				})
+			end
+		end
+
+		local jsonsave = util.TableToJSON(save)
+
+		file.CreateDir("beatrun/savedbuilds")
+		file.Write("beatrun/savedbuilds/save.txt", jsonsave)
+	end,
+	[KEY_PAD_PLUS] = function()
+		local save = file.Read("beatrun/savedbuilds/save.txt", "DATA")
+		if not save then return end
+
+		net.Start("BuildMode_ReadSave")
+			net.WriteData(save)
+		net.SendToServer()
+	end,
+	[KEY_N] = function()
+		gridindex = gridindex % #gridsizes + 1
+
+		LocalPlayer():EmitSound("buttonrollover.ogg")
+	end,
+	[KEY_Z] = function()
+		if not input.IsKeyDown(KEY_LCONTROL) and not input.IsKeyDown(KEY_RCONTROL) then return end
+
+		net.Start("BuildMode_Undo")
+		net.SendToServer()
+	end,
+	[KEY_Y] = function()
+		if not input.IsKeyDown(KEY_LCONTROL) and not input.IsKeyDown(KEY_RCONTROL) then return end
+
+		net.Start("BuildMode_Redo")
+		net.SendToServer()
+	end,
+	[KEY_H] = function()
+		if BuildModeToggleHelp then BuildModeToggleHelp() end
+	end,
+	[KEY_I] = function()
+		local npcs = {}
+
+		for k, _ in pairs(buildmode_selected) do
+			if IsValid(k) and k:IsNPC() then table.insert(npcs, k) end
+		end
+
+		if #npcs > 0 then
+			net.Start("BuildMode_ToggleAI")
+				net.WriteTable(npcs)
+			net.SendToServer()
+		else
+			BuildModePlaceAI = not BuildModePlaceAI
+		end
+
+		LocalPlayer():EmitSound("buttonrollover.ogg")
+	end
+}
+
+net.Receive("BuildMode_Undone", function()
+	local kind = net.ReadString()
+	local count = net.ReadUInt(16)
+	local prefix = net.ReadBool() and "beatrun.buildmode.redo." or "beatrun.buildmode.undo."
+
+	if kind == "" then
+		notification.AddLegacy("#" .. prefix .. "nothing", NOTIFY_HINT, 3)
+
+		return
+	end
+
+	notification.AddLegacy(language.GetPhrase(prefix .. kind):format(count), NOTIFY_UNDO, 3)
+	surface.PlaySound("buttons/button15.wav")
+
+	timer.Simple(0.1, LoadCheckpoints)
+end)
+
+buildmodeinputsmouse = {
+	[MOUSE_LEFT] = function()
+		if BuildModeSpawnable(BuildModeIndex) then
+			if CurTime() < BuildModePlaceDelay then return end
+
+			net.Start("BuildMode_Place")
+				net.WriteUInt(65533, 16)
+				net.WriteString(BuildModeIndex)
+				net.WriteFloat(BuildModePos.x)
+				net.WriteFloat(BuildModePos.y)
+				net.WriteFloat(BuildModePos.z)
+				net.WriteAngle(BuildModeAngle)
+				net.WriteVector(BuildModePos)
+				net.WriteBool(not BuildModePlaceAI)
+			net.SendToServer()
+
+			LocalPlayer():EmitSound("buttonclick.ogg")
+
+			BuildModePlaceDelay = CurTime() + 0.05
+		elseif BuildModeIsCustomModel(BuildModeIndex) then
+			if CurTime() < BuildModePlaceDelay then return end
+
+			net.Start("BuildMode_Place")
+				net.WriteUInt(65534, 16)
+				net.WriteString(BuildModeIndex)
+				net.WriteFloat(BuildModePos.x)
+				net.WriteFloat(BuildModePos.y)
+				net.WriteFloat(BuildModePos.z)
+				net.WriteAngle(BuildModeAngle)
+			net.SendToServer()
+
+			LocalPlayer():EmitSound("buttonclick.ogg")
+
+			BuildModePlaceDelay = CurTime() + 0.05
+		elseif isstring(BuildModeIndex) then
+			local noplace = false
+
+			if entplacefunc_cl[BuildModeIndex] then
+				noplace = entplacefunc_cl[BuildModeIndex]()
+			end
+
+			if not noplace then
+				net.Start("BuildMode_Place")
+					net.WriteUInt(65535, 16)
+					net.WriteString(BuildModeIndex)
+					net.WriteFloat(BuildModePos.x)
+					net.WriteFloat(BuildModePos.y)
+					net.WriteFloat(BuildModePos.z)
+					net.WriteAngle(BuildModeAngle)
+				net.SendToServer()
+
+				LocalPlayer():EmitSound("buttonclick.ogg")
+
+				BuildModePlaceDelay = CurTime() + 0.05
+			end
+		elseif BuildModeIndex > 0 then
+			if CurTime() < BuildModePlaceDelay then return end
+
+			net.Start("BuildMode_Place")
+				net.WriteUInt(BuildModeIndex, 16)
+				net.WriteFloat(BuildModePos.x)
+				net.WriteFloat(BuildModePos.y)
+				net.WriteFloat(BuildModePos.z)
+				net.WriteAngle(BuildModeAngle)
+			net.SendToServer()
+
+			LocalPlayer():EmitSound("buttonclick.ogg")
+
+			BuildModePlaceDelay = CurTime() + 0.05
+		end
+
+		if dragging then
+			local selected = {}
+
+			dragging = false
+
+			if table.Count(buildmode_selected) > 0 then
+				for k, _ in pairs(buildmode_selected) do
+					if IsValid(k) then
+						selected[k] = {
+							pos = k:GetRenderOrigin(),
+							ang = k:GetRenderAngles()
+						}
+					end
+
+					k.dragorigpos = k:GetPos()
+					k.dragorigang = k:GetAngles()
+				end
+
+				net.Start("BuildMode_Drag")
+					net.WriteTable(selected)
+				net.SendToServer()
+			end
+
+			axislock = 0
+
+			LocalPlayer():EmitSound("buttonclick.ogg")
+
+			return
+		end
+
+		if BuildModeIndex == 0 then
+			local svec = gui.ScreenToVector(gui.MouseX(), gui.MouseY())
+			svec:Mul(100000)
+
+			local start = LocalPlayer():EyePos()
+			local tr = util.QuickTrace(start, svec, LocalPlayer())
+
+			if not input.IsKeyDown(KEY_LSHIFT) then
+				table.Empty(buildmode_selected)
+			end
+
+			if IsValid(tr.Entity) and (tr.Entity:GetClass() == "prop_physics" or BuildModeEntitySpawnable(tr.Entity)) then
+				buildmode_selected[tr.Entity] = not buildmode_selected[tr.Entity]
+
+				if buildmode_selected[tr.Entity] == false then
+					buildmode_selected[tr.Entity] = nil
+				end
+
+				tr.Entity.dragorigpos = tr.Entity:GetPos()
+				tr.Entity.dragorigang = tr.Entity:GetAngles()
+			end
+		end
+	end,
+	[MOUSE_RIGHT] = function()
+		if dragging and table.Count(buildmode_selected) > 0 then
+			for k, _ in pairs(buildmode_selected) do
+				if IsValid(k) then
+					k:SetRenderOrigin(k.dragorigpos)
+					k:SetRenderAngles(k.dragorigang)
+				end
+
+				buildmode_selected[k] = nil
+			end
+
+			dragging = false
+			axislock = 0
+		end
+	end,
+	[MOUSE_WHEEL_DOWN] = function()
+		if not usedown then
+			local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
+
+			BuildModeAngle:RotateAroundAxis(Vector(0, 0, 1), -15 * mult)
+
+			LocalPlayer():EmitSound("buttonrollover.ogg")
+		else
+			if not isnumber(BuildModeIndex) then BuildModeIndex = 0 end
+
+			BuildModeIndex = BuildModeIndex - 1
+
+			if BuildModeIndex < 0 then
+				BuildModeIndex = #buildmode_props
+			end
+
+			BuildModeUpdateGhost()
+		end
+	end,
+	[MOUSE_WHEEL_UP] = function()
+		if not usedown then
+			local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
+
+			BuildModeAngle:RotateAroundAxis(Vector(0, 0, 1), 15 * mult)
+
+			LocalPlayer():EmitSound("buttonrollover.ogg")
+		else
+			if not isnumber(BuildModeIndex) then BuildModeIndex = 0 end
+
+			BuildModeIndex = BuildModeIndex + 1
+
+			if BuildModeIndex > #buildmode_props then
+				BuildModeIndex = 0
+			end
+
+			BuildModeUpdateGhost()
+		end
+	end
+}
+
+function BuildModeInput(ply, bind, pressed, code)
+	if bind == "+menu" then return end
+	if bind ~= "Beatrun_BuildMode" and not camcontrol then return true end
+end
+
+hook.Add("InitPostEntity", "buildmode_create_hook", function()
+	timer.Simple(2, function()
+		hook.Add("OnEntityCreated", "BuildModeProps", function(ent)
+			if not ent:GetNW2Bool("BRProtected") and ent:GetClass() == "prop_physics" or buildmode_ents[ent:GetClass()] or ent:IsNPC() or ent:IsVehicle() then
+				table.insert(buildmode_placed, ent)
+			end
+		end)
+	end)
+end)
+
+local dragorigin = nil
+
+function BuildModeDrag()
+	if not mousedown then
+		dragstarty = mousey
+		dragstartx = mousex
+	elseif math.abs(dragstartx - mousex) > 5 and not dragging then
+		local w = mousex - dragstartx
+		local h = mousey - dragstarty
+		local x = dragstartx
+		local y = dragstarty
+		local flipx = false
+		local flipy = false
+
+		if w < 0 then
+			w = -w
+			x = x - w
+			flipx = true
+		end
+
+		if h < 0 then
+			h = -h
+			y = y - h
+			flipy = true
+		end
+
+		surface.SetDrawColor(ColorAlpha(BEATRUN_ACCENT, 40))
+		surface.DrawRect(x, y, w, h)
+		surface.SetDrawColor(BEATRUN_ACCENT)
+		surface.DrawOutlinedRect(x, y, w, h, 1)
+
+		cam.Start3D()
+			for _, v in ipairs(buildmode_placed) do
+				if IsValid(v) and not v:GetNW2Bool("BRProtected") then
+					local pos = v:GetRenderOrigin() or v:GetPos()
+					local w2s = pos:ToScreen()
+					local xcheck = flipx and x < w2s.x and w2s.x < w + x or not flipx and x < w2s.x and w2s.x < mousex
+					local ycheck = flipy and y < w2s.y and w2s.y < h + y or not flipy and y < w2s.y and w2s.y < mousey
+
+					if xcheck and ycheck then
+						buildmode_selected[v] = true
+					elseif not input.IsKeyDown(KEY_LSHIFT) then
+						buildmode_selected[v] = nil
+					end
+				end
+			end
+		cam.End3D()
+
+		if not dragging then
+			dragorigin = nil
+
+			for k, _ in pairs(buildmode_selected) do
+				if IsValid(k) then
+					k.dragorigpos = k:GetPos()
+					k.dragorigang = k:GetAngles()
+				end
+			end
+		end
+	end
+end
+
+function BuildModeSelect()
+	if dragging then
+		local svec = gui.ScreenToVector(gui.MouseX(), gui.MouseY())
+		dragoffset:Set(svec)
+
+		if not dragorigin then
+			dragorigin = dragoffset
+		end
+	end
+
+	local f = nil
+
+	for k, v in pairs(buildmode_selected) do
+		f = f or k
+
+		if not IsValid(k) then
+			buildmode_selected[k] = nil
+		elseif v then
+			if dragging then
+				local newpos = LocalPlayer():EyePos() + dragoffset * f.dragorigpos:Distance(LocalPlayer():EyePos()) - dragorigin
+				local delta = newpos - f.dragorigpos - dragorigin
+
+				delta.x = SnapToGrid(delta.x)
+				delta.y = SnapToGrid(delta.y)
+				delta.z = SnapToGrid(delta.z)
+
+				local offset = k.dragorigpos + delta
+
+				if axislock > 0 then
+					local a = offset[axislist[axislock]]
+
+					offset:Set(k.dragorigpos)
+					offset[axislist[axislock]] = a
+				end
+
+				local newang = k.dragorigang + BuildModeAngle
+				local bmins, bmaxs = k:GetRenderBounds()
+
+				offset = offset + BuildModeRotatedCenter(bmins, bmaxs, k.dragorigang) - BuildModeRotatedCenter(bmins, bmaxs, newang)
+
+				k:SetRenderOrigin(offset)
+				k:SetRenderAngles(newang)
+			end
+
+			local mins, maxs = k:GetRenderBounds()
+			render.DrawWireframeBox(k:GetRenderOrigin() or k:GetPos(), k:GetAngles(), mins, maxs, color_white, true)
+		end
+	end
+
+	if IsValid(f) and axislock > 0 then
+		axisdisplay1:Set(f:GetPos())
+
+		local num = axisdisplay1[axislist[axislock]]
+		axisdisplay1[axislist[axislock]] = num + 200
+
+		axisdisplay2:Set(f:GetPos())
+
+		axisdisplay2[axislist[axislock]] = num - 200
+
+		render.DrawLine(axisdisplay2, axisdisplay1, axiscolors[axislock])
+	end
+end
+
+local color_npc_noai = Color(140, 140, 140)
+
+local function DrawWorldTag(pos, text, color)
+	local w2s = pos:ToScreen()
+	if not w2s.visible then return end
+
+	surface.SetFont("BeatrunUISmall")
+
+	local tw, th = surface.GetTextSize(text)
+	local pad = BeatrunUI.S(6)
+	local x, y = math.floor(w2s.x - tw / 2 - pad), math.floor(w2s.y - th - pad * 3)
+
+	surface.SetDrawColor(0, 0, 0, 170)
+	surface.DrawRect(x, y, tw + pad * 2, th + pad)
+
+	surface.SetDrawColor(color)
+	surface.DrawRect(x, y, BeatrunUI.S(3), th + pad)
+
+	draw.SimpleText(text, "BeatrunUISmall", x + pad + BeatrunUI.S(2), y + pad / 2, color_white)
+end
+
+function BuildModeHUDPaint()
+	BuildModeDrag()
+
+	for _, v in pairs(Checkpoints) do
+		if not IsValid(v) then
+			LoadCheckpoints()
+
+			break
+		end
+
+		DrawWorldTag(v:GetPos(), language.GetPhrase("beatrun.buildmode.checkpoint"):format(v:GetCPNum()), BEATRUN_ACCENT)
+	end
+
+	DrawWorldTag(Course_StartPos, language.GetPhrase("beatrun.buildmode.spawn"), color_white)
+
+	for _, v in ipairs(buildmode_placed) do
+		if IsValid(v) and v:IsNPC() and BuildModeEntitySpawnable(v) then
+			local noai = v:GetNW2Bool("BRNoAI")
+			local pos = v:GetPos()
+			pos.z = pos.z + v:OBBMaxs().z + 8
+
+			DrawWorldTag(pos, language.GetPhrase(noai and "beatrun.buildmode.tool.aioff" or "beatrun.buildmode.tool.aion"), noai and color_npc_noai or BEATRUN_ACCENT)
+		end
+	end
+
+	if PlaceStartPos and BuildModeIndex ~= 0 then
+		local length = PlaceStartPos:Distance(BuildModePos)
+		local text = language.GetPhrase("beatrun.buildmode.length"):format(math.Round(length), string.format("%.1f", length / 52.49))
+
+		if BuildModeIndex == "br_zipline" then
+			text = text .. " | " .. language.GetPhrase(input.IsKeyDown(KEY_LSHIFT) and "beatrun.buildmode.zipline.twoway" or "beatrun.buildmode.zipline.oneway")
+		end
+
+		DrawWorldTag((PlaceStartPos + BuildModePos) * 0.5, text, BEATRUN_ACCENT)
+	end
+end
+
+local rmbWasDown, rmbPressedAt, rmbPressedAng = false, 0, Angle()
+
+local function CheckSecondPointCancel()
+	local down = input.IsMouseDown(MOUSE_RIGHT)
+
+	if down and not rmbWasDown then
+		rmbPressedAt = CurTime()
+		rmbPressedAng = LocalPlayer():EyeAngles()
+	elseif not down and rmbWasDown and PlaceStartPos then
+		local quick = CurTime() - rmbPressedAt < 0.25
+		local turned = math.abs(math.AngleDifference(LocalPlayer():EyeAngles().y, rmbPressedAng.y)) + math.abs(math.AngleDifference(LocalPlayer():EyeAngles().p, rmbPressedAng.p))
+
+		if quick and turned < 3 then
+			PlaceStartPos = nil
+			PlaceEndPos = nil
+			PlaceAxisLock = 0
+
+			LocalPlayer():EmitSound("buttonclickrelease.wav")
+		end
+	end
+
+	rmbWasDown = down
+end
+
+function BuildModeCommand(ply, ucmd)
+	if gui.IsGameUIVisible() then return end
+
+	camcontrol = input.IsMouseDown(MOUSE_RIGHT)
+
+	local newx, newy = input.GetCursorPos()
+	mousemoved = mousex ~= newx or mousey ~= newy
+	mousey = newy
+	mousex = newx
+
+	gui.EnableScreenClicker(not camcontrol)
+
+	usedown = input.IsKeyDown(KEY_E)
+	mousedown = input.IsMouseDown(MOUSE_LEFT)
+
+	CheckSecondPointCancel()
+
+	if BeatrunUI.IsTyping() then
+		if input.WasMousePressed(MOUSE_LEFT) and not BeatrunUI.IsCursorOverUI() then vgui.GetKeyboardFocus():KillFocus() end
+
+		return
+	end
+
+	if BeatrunUI.IsCursorOverUI() then return end
+	if keytime == CurTime() then return end
+
+	for keybind, func in pairs(buildmodeinputs) do
+		if input.WasKeyPressed(keybind) and not IsCoursesMenuOpen() then
+			func()
+		end
+	end
+
+	for keybind, func in pairs(buildmodeinputsmouse) do
+		if input.WasMousePressed(keybind) and not IsCoursesMenuOpen() then
+			func()
+		end
+	end
+
+	keytime = CurTime()
+end
+
+net.Receive("BuildMode", function()
+	BuildMode = net.ReadBool()
+	if CourseGhost:GetBool() then StopGhostRecording(false, false) end
+
+	if BuildMode then
+		hook.Add("PostDrawTranslucentRenderables", "BuildModeGhost", BuildModeGhost)
+		hook.Add("PostDrawTranslucentRenderables", "BuildModeSelect", BuildModeSelect)
+		hook.Add("PostDrawTranslucentRenderables", "BuildModePlayerStart", BuildModePlayerStart)
+		hook.Add("PlayerBindPress", "BuildModeInput", BuildModeInput)
+		hook.Add("StartCommand", "BuildModeCommand", BuildModeCommand)
+		hook.Add("HUDPaint", "BuildModeHUDPaint", BuildModeHUDPaint)
+
+		LocalPlayer():DrawViewModel(false)
+
+		hook.Run("BuildModeState", true)
+	else
+		hook.Remove("PostDrawTranslucentRenderables", "BuildModeGhost")
+		hook.Remove("PostDrawTranslucentRenderables", "BuildModeSelect")
+		hook.Remove("PostDrawTranslucentRenderables", "BuildModePlayerStart")
+		hook.Remove("PlayerBindPress", "BuildModeInput")
+		hook.Remove("StartCommand", "BuildModeCommand")
+		hook.Remove("HUDPaint", "BuildModeHUDPaint")
+
+		SafeRemoveEntity(GhostModel)
+
+		LocalPlayer():DrawViewModel(true)
+
+		gui.EnableScreenClicker(false)
+
+		CheckpointNumber = 1
+
+		hook.Run("BuildModeState", false)
+	end
+end)
