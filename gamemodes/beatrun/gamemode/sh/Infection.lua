@@ -55,26 +55,10 @@ if SERVER then
 
 		victim:SetNW2Bool("Infected", true)
 
-		if not isSingleOrP2p then
-			for _, plr in player.Iterator() do
-				if not IsValid(plr) then continue end
-
-				if attacker == victim then
-					local str = string.format("chat.AddText(markup.Escape('%s'), Color(255, 25, 25), ' ' .. language.GetPhrase('beatrun.infection.infected'))", attacker:Nick())
-					plr:SendLua(str)
-				else
-					local str = string.format("chat.AddText(markup.Escape('%s'), Color(255, 25, 25), ' ' .. language.GetPhrase('beatrun.infection.infectedby') .. ' ', Color(255, 255, 100), markup.Escape('%s'), '!')", attacker:Nick(), victim:Nick())
-					plr:SendLua(str)
-				end
-
-				-- if attacker ~= victim then attacker:AddXP(25) end
-			end
-		else
-			net.Start("Infection_Announce")
-				net.WriteEntity(attacker)
-				net.WriteEntity(victim)
-			net.Broadcast()
-		end
+		net.Start("Infection_Announce")
+			net.WriteEntity(attacker)
+			net.WriteEntity(victim)
+		net.Broadcast()
 
 		attacker.InfectionTouchDelay = CurTime() + 3
 
