@@ -514,13 +514,34 @@ function Beatrun_ValidateCourse(courseData)
 	return course
 end
 
+local COURSE_MAX_DEPTH = 8
+
+-- Big courses don't fit into the default limits of JSONToTable. Without them the nesting is checked here,
+-- comments and single quotes could hide it and are never in a real course
+function Beatrun_ParseCourse(json)
+	if not isstring(json) then return end
+
+	local bare = string.gsub(json, "\\.", "")
+	bare = string.gsub(bare, "\"[^\"]*\"", "")
+	if string.find(bare, "[/']") then return end
+
+	local depth = 0
+
+	for bracket in string.gmatch(bare, "[%[%]{}]") do
+		depth = depth + ((bracket == "[" or bracket == "{") and 1 or -1)
+		if depth > COURSE_MAX_DEPTH then return end
+	end
+
+	return util.JSONToTable(json, true)
+end
+
 -- A course file as it's saved on disk or sent by the database: LZMA or plain JSON
 function Beatrun_CheckCourseData(data)
 	if not isstring(data) then return nil, "no data" end
 
 	local json = util.Decompress(data, COURSE_MAX_SIZE) or data
 
-	return Beatrun_ValidateCourse(util.JSONToTable(json))
+	return Beatrun_ValidateCourse(Beatrun_ParseCourse(json))
 end
 
 if SERVER then
@@ -1191,7 +1212,7 @@ if SERVER then
 		local decompress = util.Decompress(data, COURSE_MAX_SIZE) or data
 		id = id or util.CRC(decompress)
 
-		local course, err = Beatrun_ValidateCourse(util.JSONToTable(decompress))
+		local course, err = Beatrun_ValidateCourse(Beatrun_ParseCourse(decompress))
 		if not course then return print("[BR] Course rejected: " .. err) end
 
 		if course.dropped > 0 then print(string.format("[BR] Course %s: skipped %d invalid elements", id, course.dropped)) end

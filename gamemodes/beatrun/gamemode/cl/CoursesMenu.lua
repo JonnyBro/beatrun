@@ -338,7 +338,7 @@ local function OpenCourseSaveMenu()
 	for _, filename in ipairs(file.Find(localDir .. "*.txt", "DATA") or {}) do
 		local raw = file.Read(localDir .. filename, "DATA")
 		local json = raw and (util.Decompress(raw) or raw)
-		local tbl = json and util.JSONToTable(json)
+		local tbl = Beatrun_ParseCourse(json)
 
 		if istable(tbl) and isstring(tbl[5]) then localNames[filename] = string.lower(string.Trim(tbl[5])) end
 	end
@@ -1115,7 +1115,7 @@ function BuildLocalPage()
 	for _, filename in ipairs(files) do
 		local raw = file.Read(path .. filename, "DATA")
 		local data = raw and (util.Decompress(raw) or raw)
-		local tbl = data and util.JSONToTable(data)
+		local tbl = Beatrun_ParseCourse(data)
 		local isReadable = istable(tbl) and isstring(tbl[5])
 		local row = MakeRow(scroll, 64)
 		local loadBtn = MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function()
