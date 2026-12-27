@@ -19,6 +19,7 @@ util.AddNetworkString("BuildMode_Undone")
 util.AddNetworkString("BuildMode_ToggleAI")
 util.AddNetworkString("BuildMode_Camera")
 util.AddNetworkString("BuildMode_Play")
+util.AddNetworkString("BuildMode_Transform")
 
 function Course_Sync(ply)
 	net.Start("BuildMode_Sync")
@@ -261,6 +262,31 @@ local function RestoreEntity(snap)
 	return a
 end
 
+local function EntityPose(ent)
+	return {
+		ent = ent,
+		pos = ent:GetPos(),
+		ang = ent:GetAngles(),
+		endpos = ent.GetEndPos and ent:GetEndPos() or nil
+	}
+end
+
+local function SetEntityPose(ent, pos, ang, endpos)
+	if ent:IsNPC() then ang = Angle(0, ang.y, 0) end
+
+	ent:SetPos(pos)
+	ent:SetAngles(ang)
+
+	-- Ziplines and ropes build their box from these two points
+	if endpos then
+		ent:SetStartPos(pos)
+		ent:SetEndPos(endpos)
+		ent:Initialize()
+	end
+
+	if BuildModeEntitySpawnable(ent) then SetSpawnPose(ent, pos, ang) end
+end
+
 local function ApplyOperation(ply, action)
 	local inverse = { label = action.label }
 	local count = 0
@@ -303,12 +329,9 @@ local function ApplyOperation(ply, action)
 			local ent = Resolve(ply, item.ent)
 
 			if IsValid(ent) then
-				table.insert(inverse.items, { ent = ent, pos = ent:GetPos(), ang = ent:GetAngles() })
+				table.insert(inverse.items, EntityPose(ent))
 
-				ent:SetPos(item.pos)
-				ent:SetAngles(item.ang)
-
-				if BuildModeEntitySpawnable(ent) then SetSpawnPose(ent, item.pos, item.ang) end
+				SetEntityPose(ent, item.pos, item.ang, item.endpos)
 
 				count = count + 1
 			end
@@ -608,7 +631,15 @@ net.Receive("BuildMode_Duplicate", function(len, ply)
 
 	LoadCheckpoints()
 
-	if #created > 0 then PushUndo(ply, { kind = "create", ents = created }) end
+	if #created == 0 then return end
+
+	PushUndo(ply, { kind = "create", ents = created })
+
+	net.Start("BuildMode_Duplicate")
+		net.WriteUInt(#created, 16)
+
+		for _, ent in ipairs(created) do net.WriteUInt(ent:EntIndex(), 16) end
+	net.Send(ply)
 end)
 
 net.Receive("BuildMode_Delete", function(len, ply)
@@ -907,12 +938,46 @@ net.Receive("BuildMode_Drag", function(len, ply)
 
 	for k, v in pairs(selected) do
 		if IsBuildEntity(k) then
-			table.insert(moved, { ent = k, pos = k:GetPos(), ang = k:GetAngles() })
+			local pose = EntityPose(k)
+			local pos = v.pos or pose.pos
 
-			k:SetPos(v.pos or k:GetPos())
-			k:SetAngles(v.ang or k:GetAngles())
+			table.insert(moved, pose)
 
-			if BuildModeEntitySpawnable(k) then SetSpawnPose(k, k:GetPos(), k:GetAngles()) end
+			SetEntityPose(k, pos, v.ang or pose.ang, pose.endpos and pose.endpos + pos - pose.pos)
+		end
+	end
+
+	if #moved > 0 then PushUndo(ply, { kind = "move", items = moved }) end
+end)
+
+local function ReadFloatVector()
+	return Vector(net.ReadFloat(), net.ReadFloat(), net.ReadFloat())
+end
+
+-- The client sends the change and not new positions: they are less precise there
+net.Receive("BuildMode_Transform", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local pivot, axis, delta = ReadFloatVector(), ReadFloatVector(), ReadFloatVector()
+	local deg = net.ReadFloat()
+	local sum = pivot:LengthSqr() + axis:LengthSqr() + delta:LengthSqr() + deg
+
+	-- NaN and infinity
+	if sum ~= sum or math.abs(sum) == inf then return end
+
+	local moved = {}
+
+	for _ = 1, net.ReadUInt(16) do
+		local ent = net.ReadEntity()
+
+		if IsBuildEntity(ent) then
+			local pose = EntityPose(ent)
+			local pos, ang = BuildModeTransform(pose.pos, pose.ang, pivot, axis, deg, delta)
+			local endpos = pose.endpos and BuildModeTransform(pose.endpos, pose.ang, pivot, axis, deg, delta)
+
+			table.insert(moved, pose)
+
+			SetEntityPose(ent, pos, ang, endpos)
 		end
 	end
 

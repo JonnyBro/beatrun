@@ -23,8 +23,45 @@ local function CursorVector()
 	return util.AimVector(camang, fov, x, y, w, h)
 end
 
+function BuildModeGetCamera()
+	return campos, CursorVector(), camang
+end
+
 local function CursorTrace()
 	return util.QuickTrace(campos, CursorVector() * 100000, LocalPlayer())
+end
+
+local pickpad = Vector(8, 8, 8)
+local cpmins, cpmaxs = Vector(-24, -24, 0), Vector(24, 24, 48)
+
+-- Traces miss thin ziplines and hit huge checkpoints, so course entities are checked by their boxes
+local function PickEntity()
+	local dir = CursorVector() * 100000
+
+	local tr = util.TraceLine({
+		start = campos,
+		endpos = campos + dir,
+		filter = function(ent) return ent ~= LocalPlayer() and not buildmode_ents[ent:GetClass()] end
+	})
+
+	local picked, closest = nil, tr.Fraction
+
+	if IsValid(tr.Entity) and (tr.Entity:GetClass() == "prop_physics" or BuildModeEntitySpawnable(tr.Entity)) then picked = tr.Entity end
+
+	for class, _ in pairs(buildmode_ents) do
+		for _, ent in ipairs(ents.FindByClass(class)) do
+			if ent:IsDormant() or ent:GetNW2Bool("BRProtected") then continue end
+
+			local mins, maxs = ent:GetCollisionBounds()
+			if class == "tt_cp" then mins, maxs = cpmins, cpmaxs end
+
+			local _, _, fraction = util.IntersectRayWithOBB(campos, dir, ent:GetPos(), ent:GetAngles(), mins - pickpad, maxs + pickpad)
+
+			if fraction and fraction > 0 and fraction < closest then picked, closest = ent, fraction end
+		end
+	end
+
+	return picked
 end
 
 PlaceStartPos = nil
@@ -222,7 +259,7 @@ function BuildModeGridSize()
 	return gridsizes[gridindex]
 end
 
-local function SnapToGrid(value)
+function BuildModeSnapToGrid(value)
 	local grid = gridsizes[gridindex]
 	if grid == 0 then return value end
 
@@ -341,8 +378,8 @@ function BuildModeGhost()
 
 	local center = Vector(ghostpos)
 	center.z = center.z + (maxs.z - mins.z) / 2
-	center.x = SnapToGrid(center.x)
-	center.y = SnapToGrid(center.y)
+	center.x = BuildModeSnapToGrid(center.x)
+	center.y = BuildModeSnapToGrid(center.y)
 
 	local origin = center - BuildModeRotatedCenter(mins, maxs, BuildModeAngle)
 
@@ -508,10 +545,63 @@ net.Receive("BuildMode_Sync", function()
 	Course_Speed = speed
 end)
 
+-- Carries the selection with the cursor
+local function StartGrab()
+	if BuildModeIndex ~= 0 or dragging then return end
+
+	local first = nil
+
+	for k, _ in pairs(buildmode_selected) do
+		if IsValid(k) then
+			first = first or k
+
+			k.dragorigpos = k:GetPos()
+			k.dragorigang = k:GetAngles()
+		end
+	end
+
+	if not first then return end
+
+	BuildModeAngle:Set(angle_zero)
+
+	dragging = true
+
+	cam.Start3D()
+		local w2s = first:GetPos():ToScreen()
+
+		input.SetCursorPos(w2s.x, w2s.y)
+	cam.End3D()
+end
+
+local grabcopies = false
+
+net.Receive("BuildMode_Duplicate", function()
+	local indexes = {}
+
+	for i = 1, net.ReadUInt(16) do indexes[i] = net.ReadUInt(16) end
+
+	-- The copies themselves can come later than this message
+	timer.Simple(0.15, function()
+		if not BuildMode or dragging or BuildModeGizmoActive() then return end
+
+		table.Empty(buildmode_selected)
+
+		for _, index in ipairs(indexes) do
+			local ent = Entity(index)
+			if IsValid(ent) then buildmode_selected[ent] = true end
+		end
+
+		if grabcopies then StartGrab() end
+	end)
+end)
+
 buildmodeinputs = {
+	[KEY_W] = function()
+		if not camcontrol then BuildModeTool = "move" end
+	end,
 	[KEY_R] = function()
 		if not dragging then
-			BuildModeAngle:Set(angle_zero)
+			if BuildModeIndex ~= 0 then BuildModeAngle:Set(angle_zero) else BuildModeTool = "rotate" end
 
 			return
 		end
@@ -523,6 +613,14 @@ buildmodeinputs = {
 		end
 	end,
 	[KEY_X] = function()
+		if BuildModeIndex == 0 and not dragging then
+			BuildModeLocalAxes = not BuildModeLocalAxes
+
+			surface.PlaySound("buttonrollover.ogg")
+
+			return
+		end
+
 		local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
 
 		BuildModeAngle:RotateAroundAxis(Vector(1, 0, 0), 15 * mult)
@@ -551,6 +649,9 @@ buildmodeinputs = {
 		surface.PlaySound("buttonrollover.ogg")
 	end,
 	[KEY_F] = function()
+		BuildModeFocus()
+	end,
+	[KEY_G] = function()
 		if CurTime() < BuildModePlaceDelay then return end
 
 		local pos = CursorTrace().HitPos
@@ -587,7 +688,12 @@ buildmodeinputs = {
 		Course_StartAng = ang
 	end,
 	[KEY_D] = function(ignorecombo)
-		if (input.IsKeyDown(KEY_LSHIFT) or ignorecombo) and not camcontrol then
+		local shift = input.IsKeyDown(KEY_LSHIFT)
+		local ctrl = input.IsKeyDown(KEY_LCONTROL) or input.IsKeyDown(KEY_RCONTROL)
+
+		if (shift or ctrl or ignorecombo) and not camcontrol and not dragging and not table.IsEmpty(buildmode_selected) then
+			grabcopies = shift and not ignorecombo
+
 			local props = {}
 			local ents = {}
 
@@ -605,9 +711,6 @@ buildmodeinputs = {
 			net.SendToServer()
 
 			timer.Simple(0.1, LoadCheckpoints)
-
-			dragging = false
-			buildmodeinputs[KEY_G]()
 		end
 	end,
 	[KEY_DELETE] = function()
@@ -641,37 +744,6 @@ buildmodeinputs = {
 				net.Start("BuildMode_Highlight")
 					net.WriteTable(props)
 				net.SendToServer()
-			end
-		end
-	end,
-	[KEY_G] = function()
-		if BuildModeIndex ~= 0 then return end
-
-		BuildModeAngle:Set(angle_zero)
-
-		dragging = not dragging
-
-		if not dragging then
-			dragging = true
-
-			dragoffset:Set(vector_origin)
-
-			buildmodeinputsmouse[MOUSE_RIGHT]()
-		else
-			local f = nil
-
-			for k, _ in pairs(buildmode_selected) do
-				f = k
-
-				break
-			end
-
-			if IsValid(f) then
-				cam.Start3D()
-					local w2s = f:GetPos():ToScreen()
-
-					input.SetCursorPos(w2s.x, w2s.y)
-				cam.End3D()
 			end
 		end
 	end,
@@ -771,6 +843,8 @@ buildmodeinputsmouse = {
 		flymode = not flymode
 	end,
 	[MOUSE_LEFT] = function()
+		if BuildModeGizmoPress() then return end
+
 		if BuildModeSpawnable(BuildModeIndex) then
 			if CurTime() < BuildModePlaceDelay then return end
 
@@ -853,14 +927,13 @@ buildmodeinputsmouse = {
 							ang = k:GetRenderAngles()
 						}
 					end
-
-					k.dragorigpos = k:GetPos()
-					k.dragorigang = k:GetAngles()
 				end
 
 				net.Start("BuildMode_Drag")
 					net.WriteTable(selected)
 				net.SendToServer()
+
+				BuildModeClearPreview(selected)
 			end
 
 			axislock = 0
@@ -871,30 +944,23 @@ buildmodeinputsmouse = {
 		end
 
 		if BuildModeIndex == 0 and not camcontrol then
-			local tr = CursorTrace()
+			local ent = PickEntity()
 
 			if not input.IsKeyDown(KEY_LSHIFT) then
 				table.Empty(buildmode_selected)
 			end
 
-			if IsValid(tr.Entity) and (tr.Entity:GetClass() == "prop_physics" or BuildModeEntitySpawnable(tr.Entity)) then
-				buildmode_selected[tr.Entity] = not buildmode_selected[tr.Entity]
-
-				if buildmode_selected[tr.Entity] == false then
-					buildmode_selected[tr.Entity] = nil
-				end
-
-				tr.Entity.dragorigpos = tr.Entity:GetPos()
-				tr.Entity.dragorigang = tr.Entity:GetAngles()
-			end
+			if ent then buildmode_selected[ent] = not buildmode_selected[ent] or nil end
 		end
 	end,
 	[MOUSE_RIGHT] = function()
+		BuildModeGizmoCancel()
+
 		if dragging and table.Count(buildmode_selected) > 0 then
 			for k, _ in pairs(buildmode_selected) do
 				if IsValid(k) then
-					k:SetRenderOrigin(k.dragorigpos)
-					k:SetRenderAngles(k.dragorigang)
+					k:SetRenderOrigin(nil)
+					k:SetRenderAngles(nil)
 				end
 
 				buildmode_selected[k] = nil
@@ -1031,7 +1097,7 @@ end)
 local dragorigin = nil
 
 function BuildModeDrag()
-	if not mousedown or camcontrol then
+	if not mousedown or camcontrol or BuildModeGizmoActive() then
 		dragstarty = mousey
 		dragstartx = mousex
 	elseif math.abs(dragstartx - mousex) > 5 and not dragging then
@@ -1076,16 +1142,7 @@ function BuildModeDrag()
 			end
 		cam.End3D()
 
-		if not dragging then
-			dragorigin = nil
-
-			for k, _ in pairs(buildmode_selected) do
-				if IsValid(k) then
-					k.dragorigpos = k:GetPos()
-					k.dragorigang = k:GetAngles()
-				end
-			end
-		end
+		dragorigin = nil
 	end
 end
 
@@ -1110,9 +1167,9 @@ function BuildModeSelect()
 				local newpos = campos + dragoffset * f.dragorigpos:Distance(campos) - dragorigin
 				local delta = newpos - f.dragorigpos - dragorigin
 
-				delta.x = SnapToGrid(delta.x)
-				delta.y = SnapToGrid(delta.y)
-				delta.z = SnapToGrid(delta.z)
+				delta.x = BuildModeSnapToGrid(delta.x)
+				delta.y = BuildModeSnapToGrid(delta.y)
+				delta.z = BuildModeSnapToGrid(delta.z)
 
 				local offset = k.dragorigpos + delta
 
@@ -1133,7 +1190,7 @@ function BuildModeSelect()
 			end
 
 			local mins, maxs = k:GetRenderBounds()
-			render.DrawWireframeBox(k:GetRenderOrigin() or k:GetPos(), k:GetAngles(), mins, maxs, color_white, true)
+			render.DrawWireframeBox(k:GetRenderOrigin() or k:GetPos(), k:GetRenderAngles() or k:GetAngles(), mins, maxs, color_white, true)
 		end
 	end
 
@@ -1261,6 +1318,12 @@ function BuildModeCommand(ply, ucmd)
 
 	CheckSecondPointCancel()
 
+	if BuildModeGizmoActive() then
+		if input.WasMousePressed(MOUSE_RIGHT) then BuildModeGizmoCancel() end
+
+		return
+	end
+
 	if BeatrunUI.IsTyping() then
 		if input.WasMousePressed(MOUSE_LEFT) and not BeatrunUI.IsCursorOverUI() then vgui.GetKeyboardFocus():KillFocus() end
 
@@ -1284,6 +1347,28 @@ function BuildModeCommand(ply, ucmd)
 
 	keytime = CurTime()
 end
+
+-- Esc drops what is in hand first and only then opens the game menu
+hook.Add("OnPauseMenuShow", "BuildModeCancel", function()
+	if not BuildMode or IsCoursesMenuOpen() or BeatrunUI.IsTyping() then return end
+
+	if dragging or BuildModeGizmoActive() then
+		buildmodeinputsmouse[MOUSE_RIGHT]()
+	elseif BuildModeIndex ~= 0 then
+		BuildModeIndex = 0
+		PlaceStartPos = nil
+		PlaceEndPos = nil
+		PlaceAxisLock = 0
+
+		BuildModeUpdateGhost()
+	elseif not table.IsEmpty(buildmode_selected) then
+		table.Empty(buildmode_selected)
+	else
+		return
+	end
+
+	return false
+end)
 
 net.Receive("BuildMode", function()
 	BuildMode = net.ReadBool()
@@ -1318,6 +1403,7 @@ net.Receive("BuildMode", function()
 		hook.Add("PostDrawTranslucentRenderables", "BuildModeGhost", BuildModeGhost)
 		hook.Add("PostDrawTranslucentRenderables", "BuildModeSelect", BuildModeSelect)
 		hook.Add("PostDrawTranslucentRenderables", "BuildModePlayerStart", BuildModePlayerStart)
+		hook.Add("PostDrawTranslucentRenderables", "BuildModeGizmo", BuildModeGizmo)
 		hook.Add("PlayerBindPress", "BuildModeInput", BuildModeInput)
 		hook.Add("StartCommand", "BuildModeCommand", BuildModeCommand)
 		hook.Add("HUDPaint", "BuildModeHUDPaint", BuildModeHUDPaint)
@@ -1336,7 +1422,7 @@ net.Receive("BuildMode", function()
 			notification.AddLegacy("#beatrun.buildmode.play.back", NOTIFY_HINT, 5)
 		end
 
-		if IsValid(BodyAnim) then BodyAnim:SetRenderOrigin() end
+		if IsValid(BodyAnim) then BodyAnim:SetRenderOrigin(nil) end
 
 		hook.Remove("Think", "BuildModeCamera")
 		hook.Remove("CalcView", "BuildModeCamera")
@@ -1346,6 +1432,7 @@ net.Receive("BuildMode", function()
 		hook.Remove("PostDrawTranslucentRenderables", "BuildModeGhost")
 		hook.Remove("PostDrawTranslucentRenderables", "BuildModeSelect")
 		hook.Remove("PostDrawTranslucentRenderables", "BuildModePlayerStart")
+		hook.Remove("PostDrawTranslucentRenderables", "BuildModeGizmo")
 		hook.Remove("PlayerBindPress", "BuildModeInput")
 		hook.Remove("StartCommand", "BuildModeCommand")
 		hook.Remove("HUDPaint", "BuildModeHUDPaint")

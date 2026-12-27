@@ -712,8 +712,9 @@ local function BuildActions(x, y, width)
 	end
 
 	local selection = Row()
-	Action(selection, "#beatrun.buildmode.action.move", "G", "secondary", function() buildmodeinputs[KEY_G]() end, true)
-	Action(selection, "#beatrun.buildmode.action.copy", "SHIFT+D", "secondary", function() buildmodeinputs[KEY_D](true) end, true)
+	Action(selection, "#beatrun.buildmode.action.move", "W", "secondary", function() buildmodeinputs[KEY_W]() end, true)
+	Action(selection, "#beatrun.buildmode.action.rotate", "R", "secondary", function() BuildModeTool = "rotate" end, true)
+	Action(selection, "#beatrun.buildmode.action.copy", "CTRL+D", "secondary", function() buildmodeinputs[KEY_D](true) end, true)
 
 	local selection2 = Row()
 	Action(selection2, "#beatrun.buildmode.action.highlight", "T", "secondary", function() buildmodeinputs[KEY_T]() end, true)
@@ -797,8 +798,11 @@ local HINTS = {
 		{ "E+{wheel}", "#beatrun.buildmode.hint.cycle" }
 	},
 	selected = {
-		{ "G", "#beatrun.buildmode.hint.move" },
-		{ "SHIFT+D", "#beatrun.buildmode.hint.copy" },
+		{ "W", "#beatrun.buildmode.hint.move" },
+		{ "R", "#beatrun.buildmode.hint.rotate" },
+		{ "X", "#beatrun.buildmode.hint.localaxes" },
+		{ "F", "#beatrun.buildmode.hint.focus" },
+		{ "CTRL+D", "#beatrun.buildmode.hint.copy" },
 		{ "T", "#beatrun.buildmode.hint.highlight" },
 		{ "DEL", "#beatrun.buildmode.hint.delete" },
 		{ "I", "#beatrun.buildmode.hint.toggleai" },
@@ -813,7 +817,7 @@ local HINTS = {
 		{ "#beatrun.buildmode.key.mmb", "#beatrun.buildmode.hint.flymode" },
 		{ "P", "#beatrun.buildmode.hint.play" },
 		{ "S", "#beatrun.buildmode.hint.spawn" },
-		{ "F", "#beatrun.buildmode.hint.checkpoint" },
+		{ "G", "#beatrun.buildmode.hint.checkpoint" },
 		{ "Q", "#beatrun.buildmode.hint.spawnmenu" },
 		{ "H", "#beatrun.buildmode.hint.help" }
 	}
@@ -900,8 +904,13 @@ local HELP = {
 			{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.select" },
 			{ "SHIFT+{lmb}", "#beatrun.buildmode.hint.addselect" },
 			{ "#beatrun.buildmode.key.drag", "#beatrun.buildmode.hint.boxselect" },
-			{ "G", "#beatrun.buildmode.hint.move" },
-			{ "SHIFT+D", "#beatrun.buildmode.hint.copy" },
+			{ "W", "#beatrun.buildmode.hint.move" },
+			{ "R", "#beatrun.buildmode.hint.rotate" },
+			{ "CTRL", "#beatrun.buildmode.hint.fine" },
+			{ "X", "#beatrun.buildmode.hint.localaxes" },
+			{ "F", "#beatrun.buildmode.hint.focus" },
+			{ "CTRL+D", "#beatrun.buildmode.hint.copy" },
+			{ "SHIFT+D", "#beatrun.buildmode.hint.copymove" },
 			{ "T", "#beatrun.buildmode.hint.highlight" },
 			{ "DEL", "#beatrun.buildmode.hint.delete" },
 			{ "I", "#beatrun.buildmode.hint.toggleai" }
@@ -933,7 +942,7 @@ local HELP = {
 		title = "#beatrun.buildmode.help.course",
 		keys = {
 			{ "S", "#beatrun.buildmode.hint.spawn" },
-			{ "F", "#beatrun.buildmode.hint.checkpoint" },
+			{ "G", "#beatrun.buildmode.hint.checkpoint" },
 			{ "Q", "#beatrun.buildmode.hint.spawnmenusaved" },
 			{ "NUM -", "#beatrun.buildmode.hint.savebuild" },
 			{ "NUM +", "#beatrun.buildmode.hint.pastebuild" }
@@ -945,6 +954,7 @@ local HELP = {
 			{ "N", "#beatrun.buildmode.hint.grid" },
 			{ "CTRL+Z", "#beatrun.buildmode.hint.undo" },
 			{ "CTRL+Y", "#beatrun.buildmode.hint.redo" },
+			{ "ESC", "#beatrun.buildmode.hint.deselect" },
 			{ "H", "#beatrun.buildmode.hint.help" }
 		}
 	}

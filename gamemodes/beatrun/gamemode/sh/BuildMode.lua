@@ -165,6 +165,23 @@ function BuildModeCustomPropMat(prop)
 	end
 end
 
+-- The preview on the client and the move on the server
+function BuildModeTransform(pos, ang, pivot, axis, deg, delta)
+	if deg ~= 0 then
+		local rotation = Angle()
+		rotation:RotateAroundAxis(axis, deg)
+
+		local offset = pos - pivot
+		offset:Rotate(rotation)
+
+		pos = pivot + offset
+		ang = Angle(ang)
+		ang:RotateAroundAxis(axis, deg)
+	end
+
+	return pos + delta, ang
+end
+
 function BuildModeIsCustomModel(index)
 	return isstring(index) and string.StartWith(index, "models/")
 end
