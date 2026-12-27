@@ -1,9 +1,6 @@
-local updatetime = 0
-
 hook.Add("PlayerPostThink", "PacketLossNet", function(ply)
-	if CurTime() > updatetime then
-		ply:SetNW2Int("PLoss", ply:PacketLoss())
+	if CurTime() < (ply.NextPLoss or 0) then return end
 
-		updatetime = CurTime() + 4
-	end
+	ply:SetNW2Int("PLoss", ply:PacketLoss())
+	ply.NextPLoss = CurTime() + 4
 end)
