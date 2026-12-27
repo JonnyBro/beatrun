@@ -47,6 +47,8 @@ if SERVER then
 			net.WriteEntity(victim)
 		net.Broadcast()
 
+		if not isSingleOrP2p then attacker:AddXP(25) end
+
 		attacker.InfectionTouchDelay = CurTime() + 3
 
 		victim:SetNW2Float("PBTime", CurTime() - Infection_StartTime)
