@@ -270,6 +270,8 @@ function PLAYER:Spawn()
 
 			-- Failsafe
 			timer.Simple(0.1, function()
+				if not IsValid(ply) then return end
+
 				ply:SetLocalVelocity(vector_origin)
 				ply:SetPos(Course_StartPos)
 			end)
@@ -298,7 +300,7 @@ function PLAYER:Spawn()
 	ply:SetAvoidPlayers(false)
 	ply:SetLaggedMovementValue(0) -- otherwise they drift off
 
-	timer.Simple(0.1, function() ply:SetLaggedMovementValue(1) end)
+	timer.Simple(0.1, function() if IsValid(ply) then ply:SetLaggedMovementValue(1) end end)
 
 	if ply.SlideLoopSound and ply.SlideLoopSound.Stop then ply.SlideLoopSound:Stop() end
 
