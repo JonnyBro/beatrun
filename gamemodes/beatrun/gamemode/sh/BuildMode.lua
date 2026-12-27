@@ -1137,7 +1137,7 @@ if SERVER then
 
 		local a = ents.Create("tt_cp")
 		a:SetPos(Vector(x, y, z))
-		a:SetCPNum(table.Count(Checkpoints) + 1)
+		a:SetCPNum(table.maxn(Checkpoints) + 1)
 		a:Spawn()
 
 		LoadCheckpoints()
@@ -1587,8 +1587,12 @@ if CLIENT then
 			end
 		end
 
-		for _, v in ipairs(Checkpoints) do
-			table.insert(save[2], v:GetPos())
+		-- Numbers can have gaps after deleting a checkpoint
+		local cps = ents.FindByClass("tt_cp")
+		table.sort(cps, function(a, b) return a:GetCPNum() < b:GetCPNum() end)
+
+		for _, v in ipairs(cps) do
+			if v:GetCPNum() > 0 then table.insert(save[2], v:GetPos()) end
 		end
 
 		return save
