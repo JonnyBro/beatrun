@@ -28,6 +28,8 @@ hook.Add("EntityTakeDamage", "DBNO", function(victim, dmginfo)
 	if not IsValid(victim) then return end
 
 	local attacker = dmginfo:GetAttacker()
+	if not IsValid(attacker) then return end
+
 	local class = attacker:GetClass()
 
 	if class == "npc_antlionguard" or class == "npc_antlionguardian" or class == "npc_hunter" then
