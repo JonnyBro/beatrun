@@ -252,7 +252,7 @@ end
 local function SelectItem(id)
 	BuildModeIndex = id or 0
 
-	LocalPlayer():EmitSound("buttonclick.ogg")
+	surface.PlaySound("buttonclick.ogg")
 
 	if BuildModeIndex == 0 then
 		SafeRemoveEntity(GhostModel)
@@ -742,6 +742,9 @@ local function BuildActions(x, y, width)
 
 	Action(tools, "#beatrun.buildmode.action.help", "H", "secondary", function() BuildModeToggleHelp() end)
 
+	local play = Row()
+	Action(play, "#beatrun.buildmode.action.play", "P", "secondary", function() BuildModePlay() end)
+
 	local course = Row()
 
 	Action(course, "#beatrun.buildmode.action.save", "", "primary", function()
@@ -757,6 +760,14 @@ local function BuildActions(x, y, width)
 end
 
 local HINTS = {
+	flying = {
+		{ "W A S D", "#beatrun.buildmode.hint.flymove" },
+		{ "SPACE CTRL", "#beatrun.buildmode.hint.updown" },
+		{ "SHIFT", "#beatrun.buildmode.hint.fast" },
+		{ "#beatrun.buildmode.key.wheel", "#beatrun.buildmode.hint.flyspeed" },
+		{ "#beatrun.buildmode.key.mmb", "#beatrun.buildmode.hint.flymode" },
+		{ "P", "#beatrun.buildmode.hint.play" }
+	},
 	moving = {
 		{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.confirm" },
 		{ "#beatrun.buildmode.key.rmb", "#beatrun.buildmode.hint.cancel" },
@@ -799,6 +810,8 @@ local HINTS = {
 		{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.select" },
 		{ "#beatrun.buildmode.key.drag", "#beatrun.buildmode.hint.boxselect" },
 		{ "#beatrun.buildmode.key.rmbhold", "#beatrun.buildmode.hint.look" },
+		{ "#beatrun.buildmode.key.mmb", "#beatrun.buildmode.hint.flymode" },
+		{ "P", "#beatrun.buildmode.hint.play" },
 		{ "S", "#beatrun.buildmode.hint.spawn" },
 		{ "F", "#beatrun.buildmode.hint.checkpoint" },
 		{ "Q", "#beatrun.buildmode.hint.spawnmenu" },
@@ -813,6 +826,7 @@ end
 local function HintContext()
 	local state = BuildModeGetState()
 
+	if state.camera then return "flying" end
 	if state.dragging then return "moving" end
 	if BuildModeIndex ~= 0 then
 		if state.secondPoint then return "secondpoint" end
@@ -872,8 +886,12 @@ local HELP = {
 	{
 		title = "#beatrun.buildmode.help.camera",
 		keys = {
-			{ "#beatrun.buildmode.key.rmbhold", "#beatrun.buildmode.hint.look" },
-			{ "#beatrun.buildmode.key.rmbhold", "#beatrun.buildmode.hint.fly" }
+			{ "#beatrun.buildmode.key.mmb", "#beatrun.buildmode.hint.flymode" },
+			{ "#beatrun.buildmode.key.rmbhold", "#beatrun.buildmode.hint.fly" },
+			{ "SPACE CTRL", "#beatrun.buildmode.hint.updown" },
+			{ "SHIFT", "#beatrun.buildmode.hint.fast" },
+			{ "#beatrun.buildmode.key.wheel", "#beatrun.buildmode.hint.flyspeed" },
+			{ "P", "#beatrun.buildmode.hint.play" }
 		}
 	},
 	{

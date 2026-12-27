@@ -1,6 +1,25 @@
 local mousex = 0
 local mousey = 0
 
+local campos = Vector()
+local camang = Angle()
+local camspeed = 600
+local flymode = false
+local camcontrol = false
+local playing = false
+local bodyang = Angle()
+
+-- The view angles are the player's own, only the position is separate
+local function CursorVector()
+	if camcontrol then return LocalPlayer():EyeAngles():Forward() end
+
+	return gui.ScreenToVector(input.GetCursorPos())
+end
+
+local function CursorTrace()
+	return util.QuickTrace(campos, CursorVector() * 100000, LocalPlayer())
+end
+
 PlaceStartPos = nil
 PlaceEndPos = nil
 local PlaceMaxs = Vector()
@@ -9,13 +28,7 @@ PlaceAxisLock = 0
 
 entplacefunc_cl = {
 	tt_cp = function()
-		local svec = gui.ScreenToVector(gui.MouseX(), gui.MouseY())
-		local start = LocalPlayer():EyePos()
-
-		svec:Mul(100000)
-
-		local tr = util.QuickTrace(start, svec, LocalPlayer())
-		local pos = tr.HitPos
+		local pos = CursorTrace().HitPos
 
 		net.Start("BuildMode_Checkpoint")
 			net.WriteFloat(pos.x)
@@ -50,7 +63,7 @@ entplacefunc_cl = {
 			net.WriteVector(BuildModePos)
 		net.SendToServer()
 
-		LocalPlayer():EmitSound("buttonclick.ogg")
+		surface.PlaySound("buttonclick.ogg")
 
 		BuildModePlaceDelay = CurTime() + 0.05
 		PlaceStartPos = nil
@@ -79,7 +92,7 @@ entplacefunc_cl = {
 			net.WriteBool(input.IsKeyDown(KEY_LSHIFT))
 		net.SendToServer()
 
-		LocalPlayer():EmitSound("buttonclick.ogg")
+		surface.PlaySound("buttonclick.ogg")
 
 		BuildModePlaceDelay = CurTime() + 0.05
 		PlaceStartPos = nil
@@ -107,7 +120,7 @@ entplacefunc_cl = {
 			net.WriteVector(BuildModePos)
 		net.SendToServer()
 
-		LocalPlayer():EmitSound("buttonclick.ogg")
+		surface.PlaySound("buttonclick.ogg")
 
 		BuildModePlaceDelay = CurTime() + 0.05
 		PlaceStartPos = nil
@@ -135,7 +148,7 @@ entplacefunc_cl = {
 			net.WriteVector(BuildModePos)
 		net.SendToServer()
 
-		LocalPlayer():EmitSound("buttonclick.ogg")
+		surface.PlaySound("buttonclick.ogg")
 
 		BuildModePlaceDelay = CurTime() + 0.05
 		PlaceStartPos = nil
@@ -166,7 +179,6 @@ local axiscolors = { Color(255, 0, 0), Color(0, 255, 0), Color(0, 0, 255) }
 
 local axisdisplay1 = Vector()
 local axisdisplay2 = Vector()
-local camcontrol = false
 local aimvector = Vector()
 local dragstartx = 0
 local dragstarty = 0
@@ -282,11 +294,11 @@ function BuildModeGhost()
 	BuildModeCreateGhost()
 
 	local ply = LocalPlayer()
-	local eyepos = ply:EyePos()
+	local eyepos = campos
 	local eyeang = ply:EyeAngles()
 	local mins, maxs = GhostModel:GetRenderBounds()
 
-	aimvector = util.AimVector(eyeang, 133, mousex, mousey, ScrW(), ScrH())
+	aimvector = CursorVector()
 
 	local closer, farther = input.IsKeyDown(KEY_MINUS), input.IsKeyDown(KEY_EQUAL)
 
@@ -312,7 +324,7 @@ function BuildModeGhost()
 	end
 
 	trace.start = eyepos
-	trace.endpos = eyepos + aimvector * (not PlaceStartPos and placedistance or PlaceStartPos:Distance(ply:GetPos()))
+	trace.endpos = eyepos + aimvector * (not PlaceStartPos and placedistance or PlaceStartPos:Distance(campos))
 	trace.filter = ply
 	trace.output = tracer
 
@@ -508,38 +520,33 @@ buildmodeinputs = {
 
 		BuildModeAngle:RotateAroundAxis(Vector(1, 0, 0), 15 * mult)
 
-		LocalPlayer():EmitSound("buttonrollover.ogg")
+		surface.PlaySound("buttonrollover.ogg")
 	end,
 	[KEY_C] = function()
 		local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
 
 		BuildModeAngle:RotateAroundAxis(Vector(1, 0, 0), -15 * mult)
 
-		LocalPlayer():EmitSound("buttonrollover.ogg")
+		surface.PlaySound("buttonrollover.ogg")
 	end,
 	[KEY_V] = function()
 		local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
 
 		BuildModeAngle:RotateAroundAxis(Vector(0, 1, 0), 15 * mult)
 
-		LocalPlayer():EmitSound("buttonrollover.ogg")
+		surface.PlaySound("buttonrollover.ogg")
 	end,
 	[KEY_B] = function()
 		local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
 
 		BuildModeAngle:RotateAroundAxis(Vector(0, 1, 0), -15 * mult)
 
-		LocalPlayer():EmitSound("buttonrollover.ogg")
+		surface.PlaySound("buttonrollover.ogg")
 	end,
 	[KEY_F] = function()
 		if CurTime() < BuildModePlaceDelay then return end
 
-		local svec = gui.ScreenToVector(gui.MouseX(), gui.MouseY())
-		svec:Mul(100000)
-
-		local start = LocalPlayer():EyePos()
-		local tr = util.QuickTrace(start, svec, LocalPlayer())
-		local pos = tr.HitPos
+		local pos = CursorTrace().HitPos
 
 		net.Start("BuildMode_Checkpoint")
 			net.WriteFloat(pos.x)
@@ -556,12 +563,7 @@ buildmodeinputs = {
 	[KEY_S] = function()
 		if camcontrol then return end
 
-		local svec = gui.ScreenToVector(gui.MouseX(), gui.MouseY())
-		svec:Mul(100000)
-
-		local start = LocalPlayer():EyePos()
-		local tr = util.QuickTrace(start, svec, LocalPlayer())
-		local pos = tr.HitPos
+		local pos = CursorTrace().HitPos
 		local ang = LocalPlayer():EyeAngles().y
 
 		Course_StartPos:Set(pos)
@@ -700,7 +702,7 @@ buildmodeinputs = {
 	[KEY_N] = function()
 		gridindex = gridindex % #gridsizes + 1
 
-		LocalPlayer():EmitSound("buttonrollover.ogg")
+		surface.PlaySound("buttonrollover.ogg")
 	end,
 	[KEY_Z] = function()
 		if not input.IsKeyDown(KEY_LCONTROL) and not input.IsKeyDown(KEY_RCONTROL) then return end
@@ -732,7 +734,7 @@ buildmodeinputs = {
 			BuildModePlaceAI = not BuildModePlaceAI
 		end
 
-		LocalPlayer():EmitSound("buttonrollover.ogg")
+		surface.PlaySound("buttonrollover.ogg")
 	end
 }
 
@@ -753,7 +755,14 @@ net.Receive("BuildMode_Undone", function()
 	timer.Simple(0.1, LoadCheckpoints)
 end)
 
+local function ChangeCameraSpeed(mult)
+	camspeed = math.Clamp(camspeed * mult, 50, 5000)
+end
+
 buildmodeinputsmouse = {
+	[MOUSE_MIDDLE] = function()
+		flymode = not flymode
+	end,
 	[MOUSE_LEFT] = function()
 		if BuildModeSpawnable(BuildModeIndex) then
 			if CurTime() < BuildModePlaceDelay then return end
@@ -769,7 +778,7 @@ buildmodeinputsmouse = {
 				net.WriteBool(not BuildModePlaceAI)
 			net.SendToServer()
 
-			LocalPlayer():EmitSound("buttonclick.ogg")
+			surface.PlaySound("buttonclick.ogg")
 
 			BuildModePlaceDelay = CurTime() + 0.05
 		elseif BuildModeIsCustomModel(BuildModeIndex) then
@@ -784,7 +793,7 @@ buildmodeinputsmouse = {
 				net.WriteAngle(BuildModeAngle)
 			net.SendToServer()
 
-			LocalPlayer():EmitSound("buttonclick.ogg")
+			surface.PlaySound("buttonclick.ogg")
 
 			BuildModePlaceDelay = CurTime() + 0.05
 		elseif isstring(BuildModeIndex) then
@@ -804,7 +813,7 @@ buildmodeinputsmouse = {
 					net.WriteAngle(BuildModeAngle)
 				net.SendToServer()
 
-				LocalPlayer():EmitSound("buttonclick.ogg")
+				surface.PlaySound("buttonclick.ogg")
 
 				BuildModePlaceDelay = CurTime() + 0.05
 			end
@@ -819,7 +828,7 @@ buildmodeinputsmouse = {
 				net.WriteAngle(BuildModeAngle)
 			net.SendToServer()
 
-			LocalPlayer():EmitSound("buttonclick.ogg")
+			surface.PlaySound("buttonclick.ogg")
 
 			BuildModePlaceDelay = CurTime() + 0.05
 		end
@@ -849,17 +858,13 @@ buildmodeinputsmouse = {
 
 			axislock = 0
 
-			LocalPlayer():EmitSound("buttonclick.ogg")
+			surface.PlaySound("buttonclick.ogg")
 
 			return
 		end
 
-		if BuildModeIndex == 0 then
-			local svec = gui.ScreenToVector(gui.MouseX(), gui.MouseY())
-			svec:Mul(100000)
-
-			local start = LocalPlayer():EyePos()
-			local tr = util.QuickTrace(start, svec, LocalPlayer())
+		if BuildModeIndex == 0 and not camcontrol then
+			local tr = CursorTrace()
 
 			if not input.IsKeyDown(KEY_LSHIFT) then
 				table.Empty(buildmode_selected)
@@ -893,12 +898,14 @@ buildmodeinputsmouse = {
 		end
 	end,
 	[MOUSE_WHEEL_DOWN] = function()
-		if not usedown then
+		if camcontrol and not usedown then
+			ChangeCameraSpeed(0.8)
+		elseif not usedown then
 			local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
 
 			BuildModeAngle:RotateAroundAxis(Vector(0, 0, 1), -15 * mult)
 
-			LocalPlayer():EmitSound("buttonrollover.ogg")
+			surface.PlaySound("buttonrollover.ogg")
 		else
 			if not isnumber(BuildModeIndex) then BuildModeIndex = 0 end
 
@@ -912,12 +919,14 @@ buildmodeinputsmouse = {
 		end
 	end,
 	[MOUSE_WHEEL_UP] = function()
-		if not usedown then
+		if camcontrol and not usedown then
+			ChangeCameraSpeed(1.25)
+		elseif not usedown then
 			local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
 
 			BuildModeAngle:RotateAroundAxis(Vector(0, 0, 1), 15 * mult)
 
-			LocalPlayer():EmitSound("buttonrollover.ogg")
+			surface.PlaySound("buttonrollover.ogg")
 		else
 			if not isnumber(BuildModeIndex) then BuildModeIndex = 0 end
 
@@ -932,10 +941,66 @@ buildmodeinputsmouse = {
 	end
 }
 
+local allowedbinds = { ["+menu"] = true, ["+showscores"] = true, beatrun_buildmode = true }
+local blockedflybinds = { noclip = true, invnext = true, invprev = true }
+
 function BuildModeInput(ply, bind, pressed, code)
-	if bind == "+menu" then return end
-	if bind ~= "Beatrun_BuildMode" and not camcontrol then return true end
+	bind = string.lower(bind)
+
+	if camcontrol then
+		if blockedflybinds[bind] or string.StartWith(bind, "slot") then return true end
+	elseif not allowedbinds[bind] then
+		return true
+	end
 end
+
+local function KeyAxis(positive, negative)
+	return (input.IsKeyDown(positive) and 1 or 0) - (input.IsKeyDown(negative) and 1 or 0)
+end
+
+function BuildModeCameraThink()
+	-- In fly mode the cursor is visible only when something else needs it: chat, a menu or the console
+	if not camcontrol or vgui.CursorVisible() then return end
+
+	local ang = LocalPlayer():EyeAngles()
+	local dir = ang:Forward() * KeyAxis(KEY_W, KEY_S) + ang:Right() * KeyAxis(KEY_D, KEY_A)
+	dir.z = dir.z + KeyAxis(KEY_SPACE, KEY_LCONTROL)
+	dir:Normalize()
+
+	campos:Add(dir * camspeed * (input.IsKeyDown(KEY_LSHIFT) and 3 or 1) * RealFrameTime())
+end
+
+function BuildModeCalcView(ply)
+	-- The first person body, the player's own model is drawn instead
+	if IsValid(BodyAnim) then BodyAnim:SetRenderOrigin(Vector(100000, 100000, 100000)) end
+
+	return {
+		origin = campos,
+		angles = ply:EyeAngles(),
+		fov = GetConVar("Beatrun_FOV"):GetInt(),
+		-- Not from the inside of the head
+		drawviewer = campos:DistToSqr(ply:EyePos()) > 4096
+	}
+end
+
+function BuildModePlay()
+	net.Start("BuildMode_Play")
+		net.WriteVector(campos)
+	net.SendToServer()
+end
+
+local playkeydown = false
+
+hook.Add("Think", "BuildModePlayKey", function()
+	local down = input.IsKeyDown(KEY_P)
+	local pressed = down and not playkeydown
+	playkeydown = down
+
+	if not pressed or not BuildMode and not playing then return end
+	if gui.IsGameUIVisible() or gui.IsConsoleVisible() or BeatrunUI.IsTyping() or LocalPlayer():IsTyping() or IsCoursesMenuOpen() then return end
+
+	BuildModePlay()
+end)
 
 hook.Add("InitPostEntity", "buildmode_create_hook", function()
 	timer.Simple(2, function()
@@ -950,7 +1015,7 @@ end)
 local dragorigin = nil
 
 function BuildModeDrag()
-	if not mousedown then
+	if not mousedown or camcontrol then
 		dragstarty = mousey
 		dragstartx = mousex
 	elseif math.abs(dragstartx - mousex) > 5 and not dragging then
@@ -1010,8 +1075,7 @@ end
 
 function BuildModeSelect()
 	if dragging then
-		local svec = gui.ScreenToVector(gui.MouseX(), gui.MouseY())
-		dragoffset:Set(svec)
+		dragoffset:Set(CursorVector())
 
 		if not dragorigin then
 			dragorigin = dragoffset
@@ -1027,7 +1091,7 @@ function BuildModeSelect()
 			buildmode_selected[k] = nil
 		elseif v then
 			if dragging then
-				local newpos = LocalPlayer():EyePos() + dragoffset * f.dragorigpos:Distance(LocalPlayer():EyePos()) - dragorigin
+				local newpos = campos + dragoffset * f.dragorigpos:Distance(campos) - dragorigin
 				local delta = newpos - f.dragorigpos - dragorigin
 
 				delta.x = SnapToGrid(delta.x)
@@ -1095,6 +1159,11 @@ end
 function BuildModeHUDPaint()
 	BuildModeDrag()
 
+	if camcontrol then
+		surface.SetDrawColor(color_white)
+		surface.DrawRect(ScrW() * 0.5 - 1, ScrH() * 0.5 - 1, 3, 3)
+	end
+
 	for _, v in pairs(Checkpoints) do
 		if not IsValid(v) then
 			LoadCheckpoints()
@@ -1146,7 +1215,7 @@ local function CheckSecondPointCancel()
 			PlaceEndPos = nil
 			PlaceAxisLock = 0
 
-			LocalPlayer():EmitSound("buttonclickrelease.wav")
+			surface.PlaySound("buttonclickrelease.wav")
 		end
 	end
 
@@ -1154,9 +1223,15 @@ local function CheckSecondPointCancel()
 end
 
 function BuildModeCommand(ply, ucmd)
+	-- The player stays in place, but a dead one needs the buttons to respawn
+	if ply:Alive() then
+		ucmd:ClearMovement()
+		ucmd:ClearButtons()
+	end
+
 	if gui.IsGameUIVisible() then return end
 
-	camcontrol = input.IsMouseDown(MOUSE_RIGHT)
+	camcontrol = flymode or input.IsMouseDown(MOUSE_RIGHT)
 
 	local newx, newy = input.GetCursorPos()
 	mousemoved = mousex ~= newx or mousey ~= newy
@@ -1196,9 +1271,34 @@ end
 
 net.Receive("BuildMode", function()
 	BuildMode = net.ReadBool()
+
+	-- Leaving to play from the camera or coming back from it
+	local play = net.ReadBool()
+	local ply = LocalPlayer()
+
+	playing = play and not BuildMode
+
 	if CourseGhost:GetBool() then StopGhostRecording(false, false) end
 
 	if BuildMode then
+		bodyang = ply:EyeAngles()
+
+		if play then
+			ply:SetEyeAngles(camang)
+		else
+			campos = ply:EyePos()
+			flymode = false
+		end
+
+		hook.Add("Think", "BuildModeCamera", BuildModeCameraThink)
+		hook.Add("CalcView", "BuildModeCamera", BuildModeCalcView)
+
+		timer.Create("BuildModeCamera", 0.1, 0, function()
+			net.Start("BuildMode_Camera", true)
+				net.WriteVector(campos)
+			net.SendToServer()
+		end)
+
 		hook.Add("PostDrawTranslucentRenderables", "BuildModeGhost", BuildModeGhost)
 		hook.Add("PostDrawTranslucentRenderables", "BuildModeSelect", BuildModeSelect)
 		hook.Add("PostDrawTranslucentRenderables", "BuildModePlayerStart", BuildModePlayerStart)
@@ -1206,10 +1306,28 @@ net.Receive("BuildMode", function()
 		hook.Add("StartCommand", "BuildModeCommand", BuildModeCommand)
 		hook.Add("HUDPaint", "BuildModeHUDPaint", BuildModeHUDPaint)
 
-		LocalPlayer():DrawViewModel(false)
+		ply:DrawViewModel(false)
 
 		hook.Run("BuildModeState", true)
 	else
+		-- Cancels unfinished moving
+		buildmodeinputsmouse[MOUSE_RIGHT]()
+
+		camang = ply:EyeAngles()
+		camcontrol = false
+
+		if play then
+			notification.AddLegacy("#beatrun.buildmode.play.back", NOTIFY_HINT, 5)
+		else
+			ply:SetEyeAngles(bodyang)
+		end
+
+		if IsValid(BodyAnim) then BodyAnim:SetRenderOrigin() end
+
+		hook.Remove("Think", "BuildModeCamera")
+		hook.Remove("CalcView", "BuildModeCamera")
+		timer.Remove("BuildModeCamera")
+
 		hook.Remove("PostDrawTranslucentRenderables", "BuildModeGhost")
 		hook.Remove("PostDrawTranslucentRenderables", "BuildModeSelect")
 		hook.Remove("PostDrawTranslucentRenderables", "BuildModePlayerStart")
@@ -1219,11 +1337,11 @@ net.Receive("BuildMode", function()
 
 		SafeRemoveEntity(GhostModel)
 
-		LocalPlayer():DrawViewModel(true)
+		ply:DrawViewModel(true)
 
 		gui.EnableScreenClicker(false)
 
-		CheckpointNumber = 1
+		CheckpointNumber = play and Course_Name ~= "" and -1 or 1
 
 		hook.Run("BuildModeState", false)
 	end

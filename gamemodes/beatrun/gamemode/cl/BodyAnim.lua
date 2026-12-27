@@ -238,7 +238,7 @@ function RemoveBodyAnim(noang)
 			BodyAnimWEPMDL:Remove()
 		end
 
-		if not noang then
+		if not noang and not BuildMode then
 			ply:SetEyeAngles(newang)
 		end
 
@@ -679,7 +679,7 @@ end
 
 
 function BodyAnimCalcView2(ply, pos, angles, fov, ...)
-	if calcviewrunning then return end
+	if calcviewrunning or BuildMode then return end
 
 	-- util.ScreenShake modifies the incoming view origin. Preserve that offset
 	-- when replacing the normal player view with the BodyAnim attachment.

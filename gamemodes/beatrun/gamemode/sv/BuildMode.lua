@@ -17,6 +17,8 @@ util.AddNetworkString("BuildMode_Undo")
 util.AddNetworkString("BuildMode_Redo")
 util.AddNetworkString("BuildMode_Undone")
 util.AddNetworkString("BuildMode_ToggleAI")
+util.AddNetworkString("BuildMode_Camera")
+util.AddNetworkString("BuildMode_Play")
 
 function Course_Sync(ply)
 	net.Start("BuildMode_Sync")
@@ -371,8 +373,29 @@ end
 
 net.Receive("BuildMode_Undo", function(len, ply) StepHistory(ply, "BuildModeUndo", "BuildModeRedo", false) end)
 
+-- The spawn menu puts things in front of the player, not the camera
+local function MoveToCamera(ply, ent)
+	local pos = ply.BuildModeCam
+	if not pos then return end
+
+	local tr = util.TraceLine({
+		start = pos,
+		endpos = pos + ply:EyeAngles():Forward() * 2048,
+		filter = { ply, ent }
+	})
+
+	ent:SetPos(tr.HitPos)
+	ent:SetPos(tr.HitPos * 2 - ent:NearestPoint(tr.HitPos - tr.HitNormal * 512))
+end
+
+hook.Add("PlayerSpawnedSENT", "BuildModeSpawnMenuSENTs", function(ply, ent)
+	if ply.BuildMode and IsValid(ent) then MoveToCamera(ply, ent) end
+end)
+
 hook.Add("PlayerSpawnedProp", "BuildModeSpawnMenuProps", function(ply, model, ent)
 	if not ply.BuildMode or not IsValid(ent) then return end
+
+	MoveToCamera(ply, ent)
 
 	local phys = ent:GetPhysicsObject()
 
@@ -395,6 +418,7 @@ local function TagSpawnMenuEntity(ply, ent, id)
 		BuildModeSetNPCAI(ent, false)
 	end
 
+	MoveToCamera(ply, ent)
 	SetSpawnPose(ent, ent:GetPos(), ent:GetAngles())
 
 	PushUndo(ply, { kind = "create", ents = { ent } })
@@ -412,13 +436,22 @@ local function CanBuild(ply)
 	return ply.BuildMode or ply:IsSuperAdmin() or ply.BuildModePerm
 end
 
-function BuildMode_Toggle(ply)
+-- With play the player can come back to the same camera
+function BuildMode_Toggle(ply, play)
 	if not CanBuild(ply) then return end
 
+	local wasplaying = ply.BuildModePlaying
+
 	ply.BuildMode = not ply.BuildMode
+	ply.BuildModePlaying = play and not ply.BuildMode
+	ply.BuildModeCam = nil
 	ply:SetNoTarget(ply.BuildMode)
 
 	if ply.BuildMode then
+		if ply:InVehicle() then ply:ExitVehicle() end
+
+		ply:ResetParkourState()
+		ply:SetLocalVelocity(vector_origin)
 		ply:SetMoveType(MOVETYPE_NOCLIP)
 	else
 		ply:SetMoveType(MOVETYPE_WALK)
@@ -427,8 +460,51 @@ function BuildMode_Toggle(ply)
 
 	net.Start("BuildMode")
 		net.WriteBool(ply.BuildMode)
+		net.WriteBool(ply.BuildModePlaying or ply.BuildMode and wasplaying or false)
 	net.Send(ply)
 end
+
+net.Receive("BuildMode_Camera", function(len, ply)
+	if ply.BuildMode then ply.BuildModeCam = net.ReadVector() end
+end)
+
+-- Without this far entities don't reach the builder
+hook.Add("SetupPlayerVisibility", "BuildModeCamera", function(ply)
+	if ply.BuildModeCam then AddOriginToPVS(ply.BuildModeCam) end
+end)
+
+hook.Add("EntityTakeDamage", "BuildModeGod", function(ent)
+	if ent:IsPlayer() and ent.BuildMode then return true end
+end)
+
+net.Receive("BuildMode_Play", function(len, ply)
+	if not ply.BuildMode then
+		if ply.BuildModePlaying then BuildMode_Toggle(ply) end
+
+		return
+	end
+
+	local pos = net.ReadVector()
+
+	BuildMode_Toggle(ply, true)
+
+	-- Flat, so a camera right under a ceiling isn't stuck in it
+	local mins, maxs = ply:GetHull()
+	maxs.z = 1
+
+	local tr = util.TraceHull({
+		start = pos,
+		endpos = pos - Vector(0, 0, 32768),
+		mins = mins,
+		maxs = maxs,
+		mask = MASK_PLAYERSOLID,
+		filter = ply
+	})
+
+	ply:SetPos(tr.Hit and not tr.StartSolid and not tr.HitSky and tr.HitPos or pos)
+
+	if Course_Name ~= "" then ply:SetNW2Int("CPNum", -1) end
+end)
 
 concommand.Add("beatrun_buildmode", function(ply, cmd, args)
 	BuildMode_Toggle(ply)
@@ -590,7 +666,7 @@ net.Receive("BuildMode_ReadSave", function(len, ply)
 
 	for _, v in pairs(props) do
 		if buildmode_props[v.model] then
-			table.insert(created, SpawnBuildProp(buildmode_props[v.model], v.pos + ply:EyePos(), v.ang))
+			table.insert(created, SpawnBuildProp(buildmode_props[v.model], v.pos + (ply.BuildModeCam or ply:EyePos()), v.ang))
 		end
 	end
 
