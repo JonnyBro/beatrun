@@ -253,8 +253,6 @@ function PLAYER:Spawn()
 			ply:SetEyeAngles(ply.CPSaveAng)
 			ply:SetLocalVelocity(ply.CPSaveVel)
 
-			ply:LoadParkourState()
-
 			if ply.CPSaveVehicle then RestoreCheckpointVehicle(ply) end
 
 			CPSave = true
@@ -307,6 +305,8 @@ function PLAYER:Spawn()
 	ply:ResetParkourState()
 	ply:SetOverdriveCharge(0)
 	ply:SetOverdriveMult(1)
+
+	if CPSave then ply:LoadParkourState() end
 
 	ply.LastSpawnTime = CurTime()
 end
@@ -415,39 +415,17 @@ function meta:ResetParkourState()
 	self:StopSound("ZiplineLoop")
 end
 
+-- Only the running speed: positions and timers of moves (zipline, climbing) are outdated by the time of a respawn
 function meta:SaveParkourState()
-	self.ParkourSave = { self:GetSliding(), self:GetCrouchJump(), self:GetQuickturn(), self:GetGrappling(), self:GetSwingbar(), self:GetZipline(), self:GetLadder(), self:GetMantle(), self:GetWallrun(), self:GetMEMoveLimit(), self:GetMESprintDelay(), self:GetMEAng(), self:GetClimbing(), self:GetClimbingTime(), self:GetWallrunTime(), self:GetWallrunSoundTime(), self:GetSlidingTime(), self:GetSlidingDelay(), self:GetCrouchJumpTime(), self:GetSafetyRollKeyTime(), self:GetSafetyRollTime(), self:GetQuickturnTime(), self:GetJumpTurn(), self:GetDive(), self:GetDiveSliding() }
+	self.ParkourSave = { self:GetMEMoveLimit(), self:GetMEAng() }
 end
 
 function meta:LoadParkourState()
 	local save = self.ParkourSave
 	if not save then return end
 
-	self:SetSliding(save[1])
-	self:SetCrouchJump(save[2])
-	self:SetQuickturn(save[3])
-	self:SetGrappling(save[4])
-	self:SetSwingbar(save[5])
-	self:SetZipline(save[6])
-	self:SetLadder(save[7])
-	self:SetMantle(save[8])
-	self:SetWallrun(save[9])
-	self:SetMEMoveLimit(save[10])
-	self:SetMESprintDelay(save[11])
-	self:SetMEAng(save[12])
-	self:SetClimbing(save[13])
-	self:SetClimbingTime(save[14])
-	self:SetWallrunTime(save[15])
-	self:SetWallrunSoundTime(save[16])
-	self:SetSlidingTime(save[17])
-	self:SetSlidingDelay(save[18])
-	self:SetCrouchJumpTime(save[19])
-	self:SetSafetyRollKeyTime(save[20])
-	self:SetSafetyRollTime(save[21])
-	self:SetQuickturnTime(save[22])
-	self:SetJumpTurn(save[23])
-	self:SetDive(save[24])
-	self:SetDiveSliding(save[25])
+	self:SetMEMoveLimit(save[1])
+	self:SetMEAng(save[2])
 end
 
 function meta:ResetParkourTimes()

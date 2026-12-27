@@ -189,7 +189,7 @@ function ulx.tolastcp(calling_ply, target_plys)
 			ply:SetPos(ply.CPSavePos)
 			ply:SetEyeAngles(ply.CPSaveAng or ply:EyeAngles())
 			ply:SetLocalVelocity(vector_origin)
-			ply:LoadParkourState()
+			ply:ResetParkourState()
 		else
 			ply:Spawn()
 		end
