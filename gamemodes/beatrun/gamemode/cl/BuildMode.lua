@@ -442,6 +442,7 @@ end
 
 local courseholder = {}
 local coursecallback
+local coursewarnings = {}
 
 -- The server builds the course: far entities don't reach the client or have old positions on it
 function RequestCourse(name, speed, callback)
@@ -453,6 +454,8 @@ function RequestCourse(name, speed, callback)
 	net.SendToServer()
 end
 
+net.Receive("BuildMode_CourseWarnings", function() coursewarnings = net.ReadTable(true) end)
+
 net.Receive("BuildMode_SaveCourse", function()
 	local data = Beatrun_ReadCourseChunk(courseholder)
 	if not data or not coursecallback then return end
@@ -460,7 +463,29 @@ net.Receive("BuildMode_SaveCourse", function()
 	local callback = coursecallback
 	coursecallback = nil
 
-	callback(util.Decompress(data))
+	callback(util.Decompress(data), coursewarnings)
+end)
+
+local AUTOSAVE_LIMIT = 3
+local autosaveholder = {}
+
+net.Receive("BuildMode_Autosave", function()
+	local data = Beatrun_ReadCourseChunk(autosaveholder)
+	if not data then return end
+
+	local dir = string.format("beatrun/courses/%s/autosave/", game.GetMap())
+
+	file.CreateDir(dir)
+
+	if not file.Write(dir .. os.time() .. ".txt", data) then
+		notification.AddLegacy("#beatrun.coursesmenu.notification.save.failed", NOTIFY_ERROR, 5)
+
+		return
+	end
+
+	for i, filename in ipairs(file.Find(dir .. "*.txt", "DATA", "namedesc")) do
+		if i > AUTOSAVE_LIMIT then file.Delete(dir .. filename, "DATA") end
+	end
 end)
 
 function SaveCourse(name, speed, callback)

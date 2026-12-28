@@ -25,6 +25,8 @@ util.AddNetworkString("BuildMode_Selection")
 util.AddNetworkString("BuildMode_Taken")
 util.AddNetworkString("BuildMode_Placed")
 util.AddNetworkString("BuildMode_Invite")
+util.AddNetworkString("BuildMode_Autosave")
+util.AddNetworkString("BuildMode_CourseWarnings")
 
 function Course_Sync(ply)
 	net.Start("BuildMode_Sync")
@@ -40,6 +42,8 @@ end
 
 function Course_Stop(len, ply)
 	if ply and not ply:IsSuperAdmin() then return end
+
+	BuildModeAutosave()
 
 	Course_Name = ""
 	Course_ID = ""
@@ -669,11 +673,40 @@ local function CanBuild(ply)
 	return ply.BuildMode or ply:IsSuperAdmin() or ply.BuildModePerm
 end
 
+-- Every builder keeps the copies on their own computer
+function BuildModeAutosave(players)
+	local pending = {}
+
+	for _, ply in ipairs(players or player.GetAll()) do
+		if (ply.BuildMode or ply.BuildModePlaying) and CanBuild(ply) and ply.BuildModeAutosaved ~= editseq then table.insert(pending, ply) end
+	end
+
+	if #pending == 0 then return end
+
+	local save = CourseData(Course_Name ~= "" and Course_Name or nil, Course_Speed)
+	if #save[1] + #save[2] + #save[6] + #save[8] == 0 then return end
+
+	local data = util.Compress(util.TableToJSON(save))
+
+	for _, ply in ipairs(pending) do
+		ply.BuildModeAutosaved = editseq
+
+		Beatrun_SendCourseChunks("BuildMode_Autosave", data, ply)
+	end
+end
+
+timer.Create("BuildModeAutosave", 180, 0, function() BuildModeAutosave() end)
+
+hook.Add("PreCleanupMap", "BuildModeAutosave", function() BuildModeAutosave() end)
+
 -- With play the player can come back to the same camera
 function BuildMode_Toggle(ply, play)
 	if not CanBuild(ply) then return end
 
 	local wasplaying = ply.BuildModePlaying
+
+	if ply.BuildMode and not play then BuildModeAutosave({ ply }) end
+	if not ply.BuildMode and not wasplaying then ply.BuildModeAutosaved = editseq end
 
 	ply.BuildMode = not ply.BuildMode
 	ply.BuildModePlaying = play and not ply.BuildMode
@@ -982,6 +1015,8 @@ net.Receive("BuildMode_SetSpawn", function(len, ply)
 	Course_StartPos:SetUnpacked(x, y, z)
 	Course_StartAng = ang
 
+	editseq = editseq + 1
+
 	Course_Sync()
 end)
 
@@ -1164,6 +1199,55 @@ function CourseData(name, speed)
 	return save
 end
 
+local function CourseWarnings(save, ply)
+	local warnings = {}
+
+	local function Warn(key, value) table.insert(warnings, { key, value }) end
+
+	local course, err = Beatrun_ValidateCourse(save)
+
+	if course then
+		local lost = course.dropped + #ents.FindByClass("tt_cp") - #save[2]
+		if lost > 0 then Warn("lost", lost) end
+	else
+		Warn("invalid", err)
+	end
+
+	if Course_StartPos == vector_origin then
+		Warn("nospawn")
+	else
+		-- Raised, so slopes and steps under the spawn don't count
+		local start = Course_StartPos + Vector(0, 0, 18)
+		local mins, maxs = ply:GetHull()
+		maxs.z = maxs.z - 18
+
+		local tr = util.TraceHull({
+			start = start,
+			endpos = start - Vector(0, 0, 200),
+			mins = mins,
+			maxs = maxs,
+			mask = MASK_PLAYERSOLID,
+			filter = player.GetAll()
+		})
+
+		if tr.StartSolid then
+			Warn("spawnstuck")
+		elseif not tr.Hit or tr.HitSky then
+			Warn("spawnair")
+		end
+	end
+
+	for i, pos in ipairs(save[2]) do
+		for j = i + 1, #save[2] do
+			if pos:DistToSqr(save[2][j]) < 256 then Warn("samecheckpoint", i .. ", " .. j) end
+		end
+
+		if #warnings > 5 then break end
+	end
+
+	return warnings
+end
+
 net.Receive("BuildMode_SaveCourse", function(len, ply)
 	if not CanBuild(ply) then
 		ply:SendLua([[notification.AddLegacy("#beatrun.coursesmenu.notification.save.notallowed", NOTIFY_ERROR, 5)]])
@@ -1172,6 +1256,10 @@ net.Receive("BuildMode_SaveCourse", function(len, ply)
 	end
 
 	local save = CourseData(net.ReadString(), net.ReadUInt(11))
+
+	net.Start("BuildMode_CourseWarnings")
+		net.WriteTable(CourseWarnings(save, ply), true)
+	net.Send(ply)
 
 	Beatrun_SendCourseChunks("BuildMode_SaveCourse", util.Compress(util.TableToJSON(save)), ply)
 end)

@@ -417,7 +417,7 @@ end
 function Beatrun_SendCourseChunks(message, data, ply)
 	local count = math.ceil(#data / COURSE_CHUNK_SIZE)
 	local index = 0
-	local timername = "BeatrunSendCourse" .. (ply and ply:EntIndex() or "")
+	local timername = "BeatrunSendCourse" .. message .. (ply and ply:EntIndex() or "")
 
 	local function SendChunk()
 		if ply and not IsValid(ply) then return timer.Remove(timername) end

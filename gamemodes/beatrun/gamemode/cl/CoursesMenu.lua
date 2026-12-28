@@ -265,7 +265,7 @@ local function WrapText(text, font, width)
 	return lines
 end
 
-local function ShowCourseSaveMenu(data)
+local function ShowCourseSaveMenu(data, warnings)
 	local frame = CreatePopup("#beatrun.coursesmenu.localpage.savecourse", 460, 400)
 	local hasKey = GetToken() ~= nil
 	local padL, padT, padR, padB = frame:GetDockPadding()
@@ -380,6 +380,10 @@ local function ShowCourseSaveMenu(data)
 	Text(L("beatrun.coursesmenu.save.counts"):format(#data[1], #data[6], #data[2], #data[8]), CurrentTheme().text.primary, 0)
 
 	if #data[2] == 0 then Text("#beatrun.coursesmenu.save.nocheckpoints", CurrentTheme().accent, S(6)) end
+
+	for _, warning in ipairs(warnings) do
+		Text(L("beatrun.coursesmenu.save.warning." .. warning[1]):format(warning[2]), CurrentTheme().accent, S(6))
+	end
 
 	local function UpdateDatabaseOptions()
 		local updating = hasKey and updateCheck:GetChecked()
@@ -499,7 +503,7 @@ local function ShowCourseSaveMenu(data)
 end
 
 local function OpenCourseSaveMenu()
-	RequestCourse("", 0, function(json) ShowCourseSaveMenu(Beatrun_ParseCourse(json)) end)
+	RequestCourse("", 0, function(json, warnings) ShowCourseSaveMenu(Beatrun_ParseCourse(json), warnings) end)
 end
 
 function OpenConfirmPopup(title, message, onConfirm, danger, height)
@@ -1071,6 +1075,43 @@ local function CopyCodeLink(parent, code, font)
 end
 
 -- Local courses
+local function AddLocalCourses(scroll, path, files, isAutosave)
+	for _, filename in ipairs(files) do
+		local raw = file.Read(path .. filename, "DATA")
+		local data = raw and (util.Decompress(raw) or raw)
+		local tbl = Beatrun_ParseCourse(data)
+		local isReadable = istable(tbl) and isstring(tbl[5])
+		local row = MakeRow(scroll, 64)
+		local loadBtn = MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function()
+			databaseCourseCode = nil
+			localCourseFile = filename
+
+			-- Files saved from the database are named after the course code
+			local code = string.upper(string.StripExtension(filename))
+			if string.match(code, "^%w+%-[%w%-]*%w$") then RememberCourseCode(code, raw) end
+
+			LoadCourse(filename)
+
+			if IsValid(Frame) then Frame:Close() end
+		end)
+
+		loadBtn:SetEnabled(isReadable and LocalPlayer():IsSuperAdmin())
+
+		if not isAutosave then
+			local uploadBtn = MakeRowButton(row, "#beatrun.coursesmenu.upload", "secondary", function() OpenConfirmPopup("#beatrun.coursesmenu.upload", "#beatrun.coursesmenu.upload.confirm", function() UploadCourseFile(path .. filename) end) end)
+			uploadBtn:SetEnabled(isReadable)
+		end
+
+		MakeRowButton(row, "#beatrun.coursesmenu.delete", "danger", function() OpenConfirmPopup("#beatrun.coursesmenu.delete", "#beatrun.coursesmenu.delete.confirm", function() if file.Delete(path .. filename, "DATA") ~= false then BuildLocalPage() end end, true) end)
+
+		local name = MakeLabel(row, isReadable and tbl[5] or "#beatrun.coursesmenu.localpage.broken", "BeatrunUI", isReadable and CurrentTheme().text.primary or CurrentTheme().text.muted)
+		name:Dock(TOP)
+
+		local id = MakeLabel(row, isAutosave and os.date("%Y-%m-%d %H:%M", tonumber(string.match(filename, "%d+"))) or string.upper(string.StripExtension(filename)), "BeatrunUISmall", CurrentTheme().text.muted)
+		id:Dock(TOP)
+	end
+end
+
 function BuildLocalPage()
 	if not IsValid(LocalPanel) then return end
 
@@ -1109,45 +1150,23 @@ function BuildLocalPage()
 	local scroll = MakeScroll(body)
 	local path = string.format("beatrun/courses/%s/", currentMap)
 
-	local files = file.Find(path .. "*.txt", "DATA")
-	if not files or #files == 0 then
+	local files = file.Find(path .. "*.txt", "DATA") or {}
+	local autosaves = file.Find(path .. "autosave/*.txt", "DATA", "namedesc") or {}
+
+	for i, filename in ipairs(autosaves) do autosaves[i] = "autosave/" .. filename end
+
+	if #files + #autosaves == 0 then
 		MakeMessage(scroll, "#beatrun.coursesmenu.localpage.nosavedcourses")
 
 		return
 	end
 
-	for _, filename in ipairs(files) do
-		local raw = file.Read(path .. filename, "DATA")
-		local data = raw and (util.Decompress(raw) or raw)
-		local tbl = Beatrun_ParseCourse(data)
-		local isReadable = istable(tbl) and isstring(tbl[5])
-		local row = MakeRow(scroll, 64)
-		local loadBtn = MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function()
-			databaseCourseCode = nil
-			localCourseFile = filename
+	AddLocalCourses(scroll, path, files)
 
-			-- Files saved from the database are named after the course code
-			local code = string.upper(string.StripExtension(filename))
-			if string.match(code, "^%w+%-[%w%-]*%w$") then RememberCourseCode(code, raw) end
+	if #autosaves == 0 then return end
 
-			LoadCourse(filename)
-
-			if IsValid(Frame) then Frame:Close() end
-		end)
-
-		loadBtn:SetEnabled(isReadable and isSuperAdmin)
-
-		local uploadBtn = MakeRowButton(row, "#beatrun.coursesmenu.upload", "secondary", function() OpenConfirmPopup("#beatrun.coursesmenu.upload", "#beatrun.coursesmenu.upload.confirm", function() UploadCourseFile(path .. filename) end) end)
-		uploadBtn:SetEnabled(isReadable)
-
-		MakeRowButton(row, "#beatrun.coursesmenu.delete", "danger", function() OpenConfirmPopup("#beatrun.coursesmenu.delete", "#beatrun.coursesmenu.delete.confirm", function() if file.Delete(path .. filename, "DATA") ~= false then BuildLocalPage() end end, true) end)
-
-		local name = MakeLabel(row, isReadable and tbl[5] or "#beatrun.coursesmenu.localpage.broken", "BeatrunUI", isReadable and CurrentTheme().text.primary or CurrentTheme().text.muted)
-		name:Dock(TOP)
-
-		local id = MakeLabel(row, string.upper(string.StripExtension(filename)), "BeatrunUISmall", CurrentTheme().text.muted)
-		id:Dock(TOP)
-	end
+	MakeTitle(scroll, "#beatrun.coursesmenu.localpage.autosaves")
+	AddLocalCourses(scroll, path, autosaves, true)
 end
 
 -- Course by code
