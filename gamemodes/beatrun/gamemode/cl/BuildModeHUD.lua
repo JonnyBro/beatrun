@@ -927,6 +927,10 @@ local function BuildActions(x, y, width)
 	local play = Row()
 	Action(play, "#beatrun.buildmode.action.play", "P", "secondary", function() BuildModePlay() end)
 
+	if not game.SinglePlayer() and LocalPlayer():IsSuperAdmin() then
+		Action(play, "#beatrun.buildmode.invite.title", "", "secondary", BuildModeOpenInvites):SetText(string.upper(L("beatrun.buildmode.invite.title")))
+	end
+
 	local course = Row()
 
 	Action(course, "#beatrun.buildmode.action.save", "", "primary", function()

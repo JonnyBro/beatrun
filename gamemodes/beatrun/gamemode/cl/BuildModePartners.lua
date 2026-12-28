@@ -1,3 +1,6 @@
+local UI = BeatrunUI
+local S, L = UI.S, UI.L
+
 local partners = {}
 local sentselection = {}
 
@@ -167,3 +170,69 @@ hook.Add("HUDPaint", "BuildModePartners", function()
 		end
 	end
 end)
+
+local function InviteRow(scroll, ply)
+	local row = scroll:Add("DPanel")
+	row:SetTall(S(40))
+	row:Dock(TOP)
+	row:DockMargin(0, 0, 0, S(6))
+	row:DockPadding(S(10), S(4), S(4), S(4))
+
+	row.Paint = function(self, w, h)
+		local theme = CurrentTheme()
+
+		draw.RoundedBox(S(theme.radius), 0, 0, w, h, theme.panels.primary)
+	end
+
+	local btn = UI.MakeButton(row, "")
+	btn:SetWide(S(180))
+	btn:Dock(RIGHT)
+
+	btn.Think = function(self)
+		if not IsValid(ply) then return end
+
+		local allowed = ply:GetNW2Bool("BRCanBuild")
+		local text = string.upper(L(allowed and "beatrun.buildmode.invite.revoke" or "beatrun.buildmode.invite.allow"))
+
+		self.style = allowed and "danger" or "primary"
+
+		if self:GetText() ~= text then self:SetText(text) end
+	end
+
+	btn.DoClick = function()
+		if not IsValid(ply) then return end
+
+		net.Start("BuildMode_Invite")
+			net.WriteEntity(ply)
+			net.WriteBool(not ply:GetNW2Bool("BRCanBuild"))
+		net.SendToServer()
+	end
+
+	UI.MakeLabel(row, ply:Nick()):Dock(FILL)
+end
+
+function BuildModeOpenInvites()
+	local scroll = UI.MakeScroll(UI.MakeWindow("#beatrun.buildmode.invite.title", S(480), S(360)))
+	local shown
+
+	scroll.Think = function(self)
+		local players, ids = {}, {}
+
+		for _, ply in ipairs(player.GetAll()) do
+			if ply ~= LocalPlayer() and not ply:IsSuperAdmin() then
+				table.insert(players, ply)
+				table.insert(ids, ply:UserID())
+			end
+		end
+
+		local key = table.concat(ids, " ")
+		if key == shown then return end
+
+		shown = key
+		self:Clear()
+
+		for _, ply in ipairs(players) do InviteRow(self, ply) end
+
+		if #players == 0 then UI.MakeLabel(self, L("beatrun.buildmode.invite.nobody"), nil, CurrentTheme().text.muted):Dock(TOP) end
+	end
+end

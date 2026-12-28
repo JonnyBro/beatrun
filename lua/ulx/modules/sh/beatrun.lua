@@ -232,9 +232,7 @@ invalidaterun:help("Stops the current run of players, their time won't count unt
 -- !buildperm / !unbuildperm
 function ulx.buildperm(calling_ply, target_plys, should_revoke)
 	for _, ply in ipairs(target_plys) do
-		ply.BuildModePerm = not should_revoke
-
-		if should_revoke and ply.BuildMode and not ply:IsSuperAdmin() then BuildMode_Toggle(ply) end
+		BuildMode_SetPerm(ply, not should_revoke)
 	end
 
 	if should_revoke then

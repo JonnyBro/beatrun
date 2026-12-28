@@ -823,6 +823,7 @@ buildmodeinputs = {
 net.Receive("BuildMode_Undone", function()
 	local kind = net.ReadString()
 	local count = net.ReadUInt(16)
+	local skipped = net.ReadUInt(16)
 	local prefix = net.ReadBool() and "beatrun.buildmode.redo." or "beatrun.buildmode.undo."
 
 	if kind == "" then
@@ -830,6 +831,9 @@ net.Receive("BuildMode_Undone", function()
 
 		return
 	end
+
+	if skipped > 0 then notification.AddLegacy(language.GetPhrase("beatrun.buildmode.undo.skipped"):format(skipped), NOTIFY_ERROR, 5) end
+	if count == 0 then return end
 
 	notification.AddLegacy(language.GetPhrase(prefix .. kind):format(count), NOTIFY_UNDO, 3)
 	surface.PlaySound("buttons/button15.wav")

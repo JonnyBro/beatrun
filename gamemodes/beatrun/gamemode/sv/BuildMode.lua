@@ -24,6 +24,7 @@ util.AddNetworkString("BuildMode_Property")
 util.AddNetworkString("BuildMode_Selection")
 util.AddNetworkString("BuildMode_Taken")
 util.AddNetworkString("BuildMode_Placed")
+util.AddNetworkString("BuildMode_Invite")
 
 function Course_Sync(ply)
 	net.Start("BuildMode_Sync")
@@ -292,7 +293,28 @@ local REVERT_OP = {
 	property = "setproperty"
 }
 
+local editseq = 0
+
+-- Remembers who changed the entities last, so an undo doesn't revert someone else's work
+local function StampAction(ply, action)
+	editseq = editseq + 1
+	action.seq = editseq
+
+	for _, item in ipairs(action.ents or action.items or { action.ent }) do
+		local ent = istable(item) and (item.source or item.ent) or item
+
+		if IsValid(ent) then
+			ent.BuildModeEdits = ent.BuildModeEdits or {}
+			ent.BuildModeEdits[ply:UserID()] = editseq
+
+			if istable(item) then item.edits = ent.BuildModeEdits end
+		end
+	end
+end
+
 local function PushUndo(ply, action)
+	StampAction(ply, action)
+
 	ply.BuildModeUndo = ply.BuildModeUndo or {}
 	ply.BuildModeRedo = {}
 
@@ -311,6 +333,18 @@ local function Resolve(ply, ent)
 	while not IsValid(ent) and remap and remap[ent] and guard < UNDO_LIMIT do
 		ent = remap[ent]
 		guard = guard + 1
+	end
+
+	return ent
+end
+
+-- Returns nothing if another builder has the entity or changed it after this action
+local function ResolveOwn(ply, action, ent)
+	ent = Resolve(ply, ent)
+	if not IsValid(ent) or TakenBy(ply, ent) then return end
+
+	for id, seq in pairs(ent.BuildModeEdits or {}) do
+		if id ~= ply:UserID() and seq > action.seq then return end
 	end
 
 	return ent
@@ -446,7 +480,7 @@ local function ApplyOperation(ply, action)
 		inverse.items = {}
 
 		for _, ent in ipairs(action.ents) do
-			ent = Resolve(ply, ent)
+			ent = ResolveOwn(ply, action, ent)
 
 			if IsBuildEntity(ent) then
 				table.insert(inverse.items, SnapshotEntity(ent))
@@ -467,6 +501,7 @@ local function ApplyOperation(ply, action)
 			if IsValid(ent) then
 				table.insert(inverse.ents, ent)
 
+				ent.BuildModeEdits = snap.edits
 				ply.BuildModeRemap[snap.source] = ent
 				count = count + 1
 			end
@@ -476,7 +511,7 @@ local function ApplyOperation(ply, action)
 		inverse.items = {}
 
 		for _, item in ipairs(action.items) do
-			local ent = Resolve(ply, item.ent)
+			local ent = ResolveOwn(ply, action, item.ent)
 
 			if IsValid(ent) then
 				table.insert(inverse.items, EntityPose(ent))
@@ -490,7 +525,7 @@ local function ApplyOperation(ply, action)
 		inverse.op = "setproperty"
 		inverse.name = action.name
 
-		local ent = Resolve(ply, action.ent)
+		local ent = ResolveOwn(ply, action, action.ent)
 
 		if IsValid(ent) then
 			local property = PROPERTIES[action.name]
@@ -506,7 +541,7 @@ local function ApplyOperation(ply, action)
 		inverse.ents = {}
 
 		for _, ent in ipairs(action.ents) do
-			ent = Resolve(ply, ent)
+			ent = ResolveOwn(ply, action, ent)
 
 			if IsValid(ent) and ent:IsNPC() then
 				BuildModeSetNPCAI(ent, ent:GetNW2Bool("BRNoAI"))
@@ -519,7 +554,7 @@ local function ApplyOperation(ply, action)
 		inverse.ents = {}
 
 		for _, ent in ipairs(action.ents) do
-			ent = Resolve(ply, ent)
+			ent = ResolveOwn(ply, action, ent)
 
 			if IsValid(ent) then
 				ent.hr = not ent.hr
@@ -540,21 +575,27 @@ local function StepHistory(ply, from, to, isRedo)
 	if not ply.BuildMode then return end
 
 	local action = ply[from] and table.remove(ply[from])
-	local count = 0
+	local count, skipped = 0, 0
 
 	if action then
 		local inverse
 		inverse, count = ApplyOperation(ply, action)
+		skipped = #(action.ents or action.items or { action.ent }) - count
 
-		ply[to] = ply[to] or {}
-		table.insert(ply[to], inverse)
+		if count > 0 then
+			StampAction(ply, inverse)
 
-		if #ply[to] > UNDO_LIMIT then table.remove(ply[to], 1) end
+			ply[to] = ply[to] or {}
+			table.insert(ply[to], inverse)
+
+			if #ply[to] > UNDO_LIMIT then table.remove(ply[to], 1) end
+		end
 	end
 
 	net.Start("BuildMode_Undone")
 		net.WriteString(action and action.label or "")
 		net.WriteUInt(count, 16)
+		net.WriteUInt(skipped, 16)
 		net.WriteBool(isRedo)
 	net.Send(ply)
 end
@@ -657,6 +698,29 @@ function BuildMode_Toggle(ply, play)
 
 	if ply.BuildMode then JoinBuilders(ply) else LeaveBuilders(ply) end
 end
+
+function BuildMode_SetPerm(ply, allowed)
+	local changed = ply:GetNW2Bool("BRCanBuild") ~= allowed
+
+	ply.BuildModePerm = allowed
+	ply:SetNW2Bool("BRCanBuild", allowed)
+
+	if ply:IsSuperAdmin() then return end
+	if not allowed and ply.BuildMode then BuildMode_Toggle(ply) end
+
+	if changed then
+		ply:SendLua(string.format([[notification.AddLegacy("#beatrun.buildmode.invite.%s", NOTIFY_HINT, 8)]], allowed and "granted" or "revoked"))
+	end
+end
+
+net.Receive("BuildMode_Invite", function(len, ply)
+	if not ply:IsSuperAdmin() then return end
+
+	local target = net.ReadEntity()
+	if not IsValid(target) or not target:IsPlayer() then return end
+
+	BuildMode_SetPerm(target, net.ReadBool())
+end)
 
 net.Receive("BuildMode_Camera", function(len, ply)
 	if not ply.BuildMode then return end
@@ -1032,6 +1096,9 @@ function Beatrun_ReadCourse(data, id)
 	Course_Sync()
 
 	for _, v in pairs(player.GetAll()) do
+		v.BuildModeUndo = nil
+		v.BuildModeRedo = nil
+
 		v:SetNW2Float("PBTime", 0)
 		v:SetNW2Int("CPNum", 1)
 		v:SetMoveType(MOVETYPE_WALK)

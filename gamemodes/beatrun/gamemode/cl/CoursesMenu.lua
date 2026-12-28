@@ -1087,7 +1087,7 @@ function BuildLocalPage()
 	local buildBtn = MakeButton(bar, "#beatrun.coursesmenu.localpage.buildmode", "secondary")
 	buildBtn:Dock(LEFT)
 	buildBtn:DockMargin(0, 0, S(8), 0)
-	buildBtn:SetEnabled(isSuperAdmin)
+	buildBtn:SetEnabled(isSuperAdmin or LocalPlayer():GetNW2Bool("BRCanBuild"))
 	buildBtn.DoClick = function()
 		LocalPlayer():ConCommand("beatrun_buildmode")
 		if IsValid(Frame) then Frame:Close() end
