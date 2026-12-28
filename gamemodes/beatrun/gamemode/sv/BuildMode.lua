@@ -21,6 +21,9 @@ util.AddNetworkString("BuildMode_Camera")
 util.AddNetworkString("BuildMode_Play")
 util.AddNetworkString("BuildMode_Transform")
 util.AddNetworkString("BuildMode_Property")
+util.AddNetworkString("BuildMode_Selection")
+util.AddNetworkString("BuildMode_Taken")
+util.AddNetworkString("BuildMode_Placed")
 
 function Course_Sync(ply)
 	net.Start("BuildMode_Sync")
@@ -171,6 +174,113 @@ local UNDO_LIMIT = 50
 
 local function IsBuildEntity(ent)
 	return IsValid(ent) and (ent:GetClass() == "prop_physics" or buildmode_ents[ent:GetClass()] ~= nil or BuildModeEntitySpawnable(ent) ~= nil)
+end
+
+local function OtherBuilders(ply)
+	local others = {}
+
+	for _, other in ipairs(player.GetAll()) do
+		if other ~= ply and other.BuildMode then table.insert(others, other) end
+	end
+
+	return others
+end
+
+-- Returns another builder who has this entity selected
+local function TakenBy(ply, ent)
+	for _, other in ipairs(OtherBuilders(ply)) do
+		if other.BuildModeSelected and other.BuildModeSelected[ent] then return other end
+	end
+end
+
+local function CanEdit(ply, ent)
+	return IsBuildEntity(ent) and not TakenBy(ply, ent)
+end
+
+local function WriteIndexes(list)
+	net.WriteUInt(#list, 16)
+
+	for _, ent in ipairs(list) do net.WriteUInt(ent:EntIndex(), 16) end
+end
+
+local function SendSelection(ply, to)
+	if istable(to) and #to == 0 then return end
+
+	local selected = {}
+
+	for ent, _ in pairs(ply.BuildModeSelected or {}) do
+		if IsValid(ent) then table.insert(selected, ent) end
+	end
+
+	net.Start("BuildMode_Selection")
+		net.WriteUInt(ply:UserID(), 16)
+		net.WriteString(ply:Nick())
+		net.WriteBool(ply.BuildMode)
+		WriteIndexes(selected)
+	net.Send(to)
+end
+
+net.Receive("BuildMode_Selection", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local taken, owner = {}, nil
+	ply.BuildModeSelected = {}
+
+	for _ = 1, net.ReadUInt(16) do
+		local ent = Entity(net.ReadUInt(16))
+
+		if IsBuildEntity(ent) then
+			local other = TakenBy(ply, ent)
+
+			if other then
+				owner = other
+				table.insert(taken, ent)
+			else
+				ply.BuildModeSelected[ent] = true
+			end
+		end
+	end
+
+	if owner then
+		net.Start("BuildMode_Taken")
+			net.WriteString(owner:Nick())
+			WriteIndexes(taken)
+		net.Send(ply)
+	end
+
+	SendSelection(ply, OtherBuilders(ply))
+end)
+
+local function LeaveBuilders(ply)
+	ply.BuildMode = false
+	ply.BuildModeSelected = nil
+
+	SendSelection(ply, OtherBuilders(ply))
+end
+
+hook.Add("PlayerDisconnected", "BuildModePartners", function(ply)
+	if ply.BuildMode then LeaveBuilders(ply) end
+end)
+
+local function JoinBuilders(ply)
+	local others = OtherBuilders(ply)
+
+	ply.BuildModeSelected = {}
+
+	SendSelection(ply, others)
+
+	for _, other in ipairs(others) do SendSelection(other, ply) end
+
+	-- The client skips entities that existed before it joined, some of them are map props
+	local placed = {}
+
+	for _, ent in ipairs(ents.GetAll()) do
+		if IsBuildEntity(ent) and not ent:CreatedByMap() and not ent:GetNW2Bool("BRProtected") then table.insert(placed, ent) end
+	end
+
+	net.Start("BuildMode_Placed")
+		WriteIndexes(placed)
+	net.Send(ply)
 end
 
 local REVERT_OP = {
@@ -544,6 +654,8 @@ function BuildMode_Toggle(ply, play)
 		net.WriteBool(ply.BuildMode)
 		net.WriteBool(ply.BuildModePlaying or ply.BuildMode and wasplaying or false)
 	net.Send(ply)
+
+	if ply.BuildMode then JoinBuilders(ply) else LeaveBuilders(ply) end
 end
 
 net.Receive("BuildMode_Camera", function(len, ply)
@@ -551,6 +663,16 @@ net.Receive("BuildMode_Camera", function(len, ply)
 
 	ply.BuildModeCam = net.ReadVector()
 	ply.BuildModeCamAng = net.ReadAngle()
+
+	local others = OtherBuilders(ply)
+	if #others == 0 then return end
+
+	net.Start("BuildMode_Camera", true)
+		net.WriteUInt(ply:UserID(), 16)
+		net.WriteVector(ply.BuildModeCam)
+		net.WriteAngle(ply.BuildModeCamAng)
+		net.WriteVector(net.ReadVector())
+	net.Send(others)
 end)
 
 -- Without this far entities don't reach the builder
@@ -704,7 +826,7 @@ net.Receive("BuildMode_Delete", function(len, ply)
 	local removed = {}
 
 	for _, v in pairs(selected) do
-		if IsBuildEntity(v) then
+		if CanEdit(ply, v) then
 			table.insert(removed, SnapshotEntity(v))
 
 			v:Remove()
@@ -721,7 +843,7 @@ net.Receive("BuildMode_Highlight", function(len, ply)
 	local changed = {}
 
 	for _, v in pairs(selected) do
-		if IsValid(v) and v:GetClass() == "prop_physics" then
+		if CanEdit(ply, v) and v:GetClass() == "prop_physics" then
 			v.hr = not v.hr
 
 			BuildModeCustomPropMat(v)
@@ -738,7 +860,7 @@ net.Receive("BuildMode_ToggleAI", function(len, ply)
 	local changed = {}
 
 	for _, v in pairs(net.ReadTable()) do
-		if IsBuildEntity(v) and v:IsNPC() then
+		if CanEdit(ply, v) and v:IsNPC() then
 			BuildModeSetNPCAI(v, v:GetNW2Bool("BRNoAI"))
 			table.insert(changed, v)
 		end
@@ -795,6 +917,8 @@ net.Receive("BuildMode_SetSpawn", function(len, ply)
 
 	Course_StartPos:SetUnpacked(x, y, z)
 	Course_StartAng = ang
+
+	Course_Sync()
 end)
 
 function Beatrun_ReadCourseNet(len, ply)
@@ -992,7 +1116,7 @@ net.Receive("BuildMode_Drag", function(len, ply)
 	local moved = {}
 
 	for k, v in pairs(selected) do
-		if IsBuildEntity(k) then
+		if CanEdit(ply, k) then
 			local pose = EntityPose(k)
 			local pos = v.pos or pose.pos
 
@@ -1027,7 +1151,7 @@ net.Receive("BuildMode_Transform", function(len, ply)
 	for _ = 1, net.ReadUInt(16) do
 		local ent = net.ReadEntity()
 
-		if IsBuildEntity(ent) then
+		if CanEdit(ply, ent) then
 			local pose = EntityPose(ent)
 			local pos, ang = BuildModeTransform(pose.pos, pose.ang, pivot, axis, deg, delta)
 			local endpos = pose.endpos and BuildModeTransform(pose.endpos, pose.ang, pivot, axis, deg, delta)
@@ -1063,7 +1187,7 @@ net.Receive("BuildMode_Property", function(len, ply)
 	local name = net.ReadString()
 	local value = net.ReadFloat()
 
-	if not IsBuildEntity(ent) or value ~= value then return end
+	if not CanEdit(ply, ent) or value ~= value then return end
 
 	value = math.Clamp(value, -32768, 32768)
 

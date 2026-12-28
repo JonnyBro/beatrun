@@ -61,7 +61,10 @@ local function PickEntity()
 		end
 	end
 
-	return picked
+	local owner = picked and BuildModeTakenBy(picked)
+	if not owner then return picked end
+
+	BuildModeNotifyTaken(owner)
 end
 
 PlaceStartPos = nil
@@ -1127,7 +1130,7 @@ function BuildModeDrag()
 
 		cam.Start3D()
 			for _, v in ipairs(buildmode_placed) do
-				if IsValid(v) and not v:GetNW2Bool("BRProtected") then
+				if IsValid(v) and not v:GetNW2Bool("BRProtected") and not BuildModeTakenBy(v) then
 					local pos = v:GetRenderOrigin() or v:GetPos()
 					local w2s = pos:ToScreen()
 					local xcheck = flipx and x < w2s.x and w2s.x < w + x or not flipx and x < w2s.x and w2s.x < mousex
@@ -1210,7 +1213,7 @@ end
 
 local color_npc_noai = Color(140, 140, 140)
 
-local function DrawWorldTag(pos, text, color)
+function BuildModeDrawWorldTag(pos, text, color)
 	local w2s = pos:ToScreen()
 	if not w2s.visible then return end
 
@@ -1237,17 +1240,12 @@ function BuildModeHUDPaint()
 		surface.DrawRect(ScrW() * 0.5 - 1, ScrH() * 0.5 - 1, 3, 3)
 	end
 
-	for _, v in pairs(Checkpoints) do
-		if not IsValid(v) then
-			LoadCheckpoints()
-
-			break
-		end
-
-		DrawWorldTag(v:GetPos(), language.GetPhrase("beatrun.buildmode.checkpoint"):format(v:GetCPNum()), BEATRUN_ACCENT)
+	-- Not Checkpoints: it doesn't know about the ones placed by other builders
+	for _, v in ipairs(ents.FindByClass("tt_cp")) do
+		BuildModeDrawWorldTag(v:GetPos(), language.GetPhrase("beatrun.buildmode.checkpoint"):format(v:GetCPNum()), BEATRUN_ACCENT)
 	end
 
-	DrawWorldTag(Course_StartPos, language.GetPhrase("beatrun.buildmode.spawn"), color_white)
+	BuildModeDrawWorldTag(Course_StartPos, language.GetPhrase("beatrun.buildmode.spawn"), color_white)
 
 	for _, v in ipairs(buildmode_placed) do
 		if IsValid(v) and v:IsNPC() and BuildModeEntitySpawnable(v) then
@@ -1255,7 +1253,7 @@ function BuildModeHUDPaint()
 			local pos = v:GetPos()
 			pos.z = pos.z + v:OBBMaxs().z + 8
 
-			DrawWorldTag(pos, language.GetPhrase(noai and "beatrun.buildmode.tool.aioff" or "beatrun.buildmode.tool.aion"), noai and color_npc_noai or BEATRUN_ACCENT)
+			BuildModeDrawWorldTag(pos, language.GetPhrase(noai and "beatrun.buildmode.tool.aioff" or "beatrun.buildmode.tool.aion"), noai and color_npc_noai or BEATRUN_ACCENT)
 		end
 	end
 
@@ -1267,7 +1265,7 @@ function BuildModeHUDPaint()
 			text = text .. " | " .. language.GetPhrase(input.IsKeyDown(KEY_LSHIFT) and "beatrun.buildmode.zipline.twoway" or "beatrun.buildmode.zipline.oneway")
 		end
 
-		DrawWorldTag((PlaceStartPos + BuildModePos) * 0.5, text, BEATRUN_ACCENT)
+		BuildModeDrawWorldTag((PlaceStartPos + BuildModePos) * 0.5, text, BEATRUN_ACCENT)
 	end
 end
 
@@ -1397,7 +1395,10 @@ net.Receive("BuildMode", function()
 			net.Start("BuildMode_Camera", true)
 				net.WriteVector(campos)
 				net.WriteAngle(camang)
+				net.WriteVector(CursorTrace().HitPos)
 			net.SendToServer()
+
+			BuildModeSendSelection()
 		end)
 
 		hook.Add("PostDrawTranslucentRenderables", "BuildModeGhost", BuildModeGhost)
