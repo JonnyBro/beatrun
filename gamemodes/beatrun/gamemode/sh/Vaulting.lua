@@ -659,7 +659,7 @@ hook.Add("SetupMove", "BeatrunVaulting", function(ply, mv, cmd)
 
 			if mlerp < 0.25 then
 				if mlerp > 0.1 then
-					local mult = math.max(0.5, 0.5 + ply.MantleInitVel:Length() / 375 * 0.3 - 0.2)
+					local mult = math.max(0.5, 0.5 + (ply.MantleInitVel or vector_origin):Length() / 375 * 0.3 - 0.2)
 
 					mlerprate = mlerprate * mult
 				end
@@ -693,7 +693,7 @@ hook.Add("SetupMove", "BeatrunVaulting", function(ply, mv, cmd)
 				end
 			end
 
-			local mult = math.max(0.75, 0.75 + ply.MantleInitVel:Length() / 350 * 0.3 - 0.2)
+			local mult = math.max(0.75, 0.75 + (ply.MantleInitVel or vector_origin):Length() / 350 * 0.3 - 0.2)
 
 			mlerprate = mlerprate * mult
 
@@ -764,7 +764,7 @@ hook.Add("SetupMove", "BeatrunVaulting", function(ply, mv, cmd)
 			ang.z = 0
 
 			if mantletype >= 2 and mantletype ~= 4 and mantletype ~= 5 then
-				mv:SetVelocity(ang:Forward() * math.Clamp(ply.MantleInitVel:Length(), 200, 600))
+				mv:SetVelocity(ang:Forward() * math.Clamp((ply.MantleInitVel or vector_origin):Length(), 200, 600))
 			end
 
 			ply:SetViewOffsetDucked(Vector(0, 0, 32))
