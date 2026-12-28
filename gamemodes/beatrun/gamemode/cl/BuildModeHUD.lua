@@ -365,6 +365,8 @@ local function BuildStatus()
 
 		draw.SimpleText(lines[3], "BeatrunUISmall", x, y, theme.text.muted)
 	end
+
+	return panel
 end
 
 local function OpenFieldEditor(field, placeholder, text, onChange, onEnter)
@@ -431,6 +433,185 @@ local function PaintField(field, w, h, text, placeholder)
 	local empty = text == ""
 
 	draw.SimpleText(empty and L(placeholder) or text, "BeatrunUISmall", 5, h / 2, empty and theme.text.muted or theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+end
+
+local function SetProperty(ent, name, value)
+	net.Start("BuildMode_Property")
+		net.WriteEntity(ent)
+		net.WriteString(name)
+		net.WriteFloat(value)
+	net.SendToServer()
+
+	if name == "cpnum" then timer.Simple(0.1, LoadCheckpoints) end
+end
+
+-- Follows the gizmo while something is dragged
+local function ShownPos(ent) return ent:GetRenderOrigin() or ent:GetPos() end
+local function ShownAng(ent) return ent:GetRenderAngles() or ent:GetAngles() end
+
+local function PropertyRows(ent)
+	local class = ent:GetClass()
+	local rows = {}
+
+	local function Number(label, fields) table.insert(rows, { label = label, fields = fields }) end
+	local function Toggle(label, get, click) table.insert(rows, { label = label, get = get, click = click }) end
+
+	Number(ent.GetEndPos and "start" or "position", {
+		{ "x", "X", function() return ShownPos(ent).x end },
+		{ "y", "Y", function() return ShownPos(ent).y end },
+		{ "z", "Z", function() return ShownPos(ent).z end }
+	})
+
+	local yaw = { "yaw", "Y", function() return ShownAng(ent).y end }
+
+	if ent.GetEndPos then
+		Number("end", {
+			{ "endx", "X", function() return ent:GetEndPos().x end },
+			{ "endy", "Y", function() return ent:GetEndPos().y end },
+			{ "endz", "Z", function() return ent:GetEndPos().z end }
+		})
+	elseif class == "br_ladder" or class == "br_balance" or ent:IsNPC() then
+		Number("angle", { yaw })
+	elseif class ~= "tt_cp" then
+		Number("angle", {
+			{ "pitch", "P", function() return ShownAng(ent).p end },
+			yaw,
+			{ "roll", "R", function() return ShownAng(ent).r end }
+		})
+	end
+
+	if class == "br_ladder" then
+		Number("length", { { "length", "", function() return ent:GetLadderHeight() + 75 end } })
+	elseif class == "br_balance" then
+		Number("length", { { "length", "", function() return ent:GetBalanceLength() end } })
+	elseif class == "tt_cp" then
+		Number("number", { { "cpnum", "", function() return ent:GetCPNum() end } })
+	elseif class == "br_zipline" then
+		Toggle("twoway", function() return ent:GetTwoWay() end, function() SetProperty(ent, "twoway", ent:GetTwoWay() and 0 or 1) end)
+	elseif class == "prop_physics" and not buildmode_propmatsblacklist[buildmode_props_index[ent:GetModel()]] then
+		Toggle("highlight", function() return ent:GetMaterial() == "medge/redplainplastervertex" end, function() buildmodeinputs[KEY_T]() end)
+	elseif ent:IsNPC() then
+		Toggle("ai", function() return not ent:GetNW2Bool("BRNoAI") end, function() buildmodeinputs[KEY_I]() end)
+	end
+
+	return rows
+end
+
+local function PropertyTitle(ent)
+	local class = ent:GetClass()
+	local model = string.lower(ent:GetModel() or "")
+	local id = BuildModeEntitySpawnable(ent) or class == "prop_physics" and (buildmode_props_index[model] or model) or class
+	local item = ItemById(id)
+
+	return string.upper(item and item.name or class)
+end
+
+local function FormatNumber(value)
+	local text = string.format("%.2f", value)
+
+	-- Without zeros at the end and "-0"
+	text = string.gsub(string.gsub(text, "0+$", ""), "%.$", "")
+
+	return text == "-0" and "0" or text
+end
+
+local function BuildProperties(x, y)
+	local panel = Root()
+	panel:SetPos(x, y)
+	panel:SetWide(S(360))
+
+	local pad = S(12)
+	local labelW = S(90)
+	local rowH = S(28)
+	local gap = S(6)
+	local titleH = draw.GetFontHeight("BeatrunUI") + S(8)
+	local title = ""
+
+	panel.Paint = function(self, w, h)
+		if not IsValid(self.ent) then return end
+
+		PaintBox(self, w, h)
+
+		draw.SimpleText(title, "BeatrunUI", pad, pad, CurrentTheme().text.primary)
+	end
+
+	local function AddField(row, i, count, data)
+		local name, prefix, get = unpack(data)
+		local fieldW = (panel:GetWide() - pad * 2 - labelW - gap * (count - 1)) / count
+
+		local field = vgui.Create("DButton", row)
+		field:SetText("")
+		field:SetPos(labelW + (i - 1) * (fieldW + gap), 0)
+		field:SetSize(fieldW, rowH)
+
+		local ent = panel.ent
+
+		field.Paint = function(self, w, h)
+			if IsValid(ent) then PaintField(self, w, h, string.TrimLeft(prefix .. " " .. FormatNumber(get())), "") end
+		end
+
+		field.DoClick = function(self)
+			if not IsValid(ent) then return end
+
+			OpenFieldEditor(self, "", FormatNumber(get()), nil, function(text)
+				local value = tonumber(string.Replace(string.Trim(text), ",", "."))
+
+				if value and IsValid(ent) then SetProperty(ent, name, value) end
+			end)
+		end
+	end
+
+	local function Fill(ent)
+		panel:Clear()
+		panel.ent = ent
+		panel:SetMouseInputEnabled(ent ~= nil)
+
+		if not ent then return end
+
+		title = PropertyTitle(ent)
+
+		local top = pad + titleH
+
+		for _, data in ipairs(PropertyRows(ent)) do
+			local row = vgui.Create("DPanel", panel)
+			row:SetPos(pad, top)
+			row:SetSize(panel:GetWide() - pad * 2, rowH)
+
+			local label = L("beatrun.buildmode.property." .. data.label)
+
+			row.Paint = function(self, w, h)
+				draw.SimpleText(label, "BeatrunUISmall", 0, h / 2, CurrentTheme().text.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			end
+
+			if data.fields then
+				for i, field in ipairs(data.fields) do AddField(row, i, #data.fields, field) end
+			else
+				local button = vgui.Create("DButton", row)
+				button:SetText("")
+				button:SetPos(labelW, 0)
+				button:SetSize(row:GetWide() - labelW, rowH)
+				button.DoClick = data.click
+
+				button.Paint = function(self, w, h)
+					if IsValid(ent) then PaintField(self, w, h, L(data.get() and "beatrun.buildmode.on" or "beatrun.buildmode.off"), "") end
+				end
+			end
+
+			top = top + rowH + gap
+		end
+
+		panel:SetTall(top - gap + pad)
+	end
+
+	panel.Think = function(self)
+		local ent = next(buildmode_selected)
+
+		-- Numbers make sense only for one entity
+		if not IsValid(ent) or next(buildmode_selected, ent) then ent = nil end
+		if ent ~= self.ent then Fill(ent) end
+	end
+
+	Fill(nil)
 end
 
 local CURSOR = {
@@ -1046,7 +1227,9 @@ local function CreatePanels()
 
 	actions:SetPos(ScrW() - S(20) - width, S(20) + paletteH + S(12))
 
-	BuildStatus()
+	local status = BuildStatus()
+
+	BuildProperties(S(20), S(20) + status:GetTall() + S(12))
 	BuildPalette(width, paletteH)
 	BuildHints()
 end

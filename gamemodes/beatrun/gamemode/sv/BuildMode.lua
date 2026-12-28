@@ -20,6 +20,7 @@ util.AddNetworkString("BuildMode_ToggleAI")
 util.AddNetworkString("BuildMode_Camera")
 util.AddNetworkString("BuildMode_Play")
 util.AddNetworkString("BuildMode_Transform")
+util.AddNetworkString("BuildMode_Property")
 
 function Course_Sync(ply)
 	net.Start("BuildMode_Sync")
@@ -177,7 +178,8 @@ local REVERT_OP = {
 	remove = "restore",
 	move = "setpos",
 	highlight = "togglehr",
-	ai = "toggleai"
+	ai = "toggleai",
+	property = "setproperty"
 }
 
 local function PushUndo(ply, action)
@@ -287,6 +289,44 @@ local function SetEntityPose(ent, pos, ang, endpos)
 	if BuildModeEntitySpawnable(ent) then SetSpawnPose(ent, pos, ang) end
 end
 
+-- get returns nil if the entity doesn't have the property
+local PROPERTIES = {
+	length = {
+		get = function(ent)
+			if ent.GetLadderHeight then return ent:GetLadderHeight() + 75 end
+			if ent.GetBalanceLength then return ent:GetBalanceLength() end
+		end,
+		set = function(ent, value)
+			if ent.GetLadderHeight then
+				ent:LadderHeightExact(math.Clamp(value, 76, 16384) - 75)
+			else
+				ent:BalanceLengthExact(math.Clamp(value, 16, 16384))
+			end
+		end
+	},
+	twoway = {
+		get = function(ent)
+			if ent.GetTwoWay then return ent:GetTwoWay() and 1 or 0 end
+		end,
+		set = function(ent, value) ent:SetTwoWay(value ~= 0) end
+	},
+	cpnum = {
+		get = function(ent)
+			if ent.GetCPNum then return ent:GetCPNum() end
+		end,
+		-- The others shift to make room
+		set = function(ent, value)
+			local cps = ents.FindByClass("tt_cp")
+
+			table.sort(cps, function(a, b) return a:GetCPNum() < b:GetCPNum() end)
+			table.RemoveByValue(cps, ent)
+			table.insert(cps, math.Clamp(math.floor(value), 1, #cps + 1), ent)
+
+			for i, cp in ipairs(cps) do cp:SetCPNum(i) end
+		end
+	}
+}
+
 local function ApplyOperation(ply, action)
 	local inverse = { label = action.label }
 	local count = 0
@@ -335,6 +375,21 @@ local function ApplyOperation(ply, action)
 
 				count = count + 1
 			end
+		end
+	elseif action.op == "setproperty" then
+		inverse.op = "setproperty"
+		inverse.name = action.name
+
+		local ent = Resolve(ply, action.ent)
+
+		if IsValid(ent) then
+			local property = PROPERTIES[action.name]
+
+			inverse.ent = ent
+			inverse.value = property.get(ent)
+
+			property.set(ent, action.value)
+			count = 1
 		end
 	elseif action.op == "toggleai" then
 		inverse.op = "toggleai"
@@ -982,4 +1037,53 @@ net.Receive("BuildMode_Transform", function(len, ply)
 	end
 
 	if #moved > 0 then PushUndo(ply, { kind = "move", items = moved }) end
+end)
+
+local POSE_PROPERTIES = {
+	x = { "pos", 1 },
+	y = { "pos", 2 },
+	z = { "pos", 3 },
+	endx = { "endpos", 1 },
+	endy = { "endpos", 2 },
+	endz = { "endpos", 3 },
+	pitch = { "ang", 1 },
+	yaw = { "ang", 2 },
+	roll = { "ang", 3 }
+}
+
+net.Receive("BuildMode_Property", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local ent = net.ReadEntity()
+	local name = net.ReadString()
+	local value = net.ReadFloat()
+
+	if not IsBuildEntity(ent) or value ~= value then return end
+
+	value = math.Clamp(value, -32768, 32768)
+
+	local part = POSE_PROPERTIES[name]
+
+	if part then
+		local pose = EntityPose(ent)
+		if not pose[part[1]] then return end
+
+		PushUndo(ply, { kind = "move", items = { EntityPose(ent) } })
+
+		pose[part[1]][part[2]] = value
+
+		SetEntityPose(ent, pose.pos, pose.ang, pose.endpos)
+
+		return
+	end
+
+	local property = PROPERTIES[name]
+	local old = property and property.get(ent)
+	if not old then return end
+
+	PushUndo(ply, { kind = "property", ent = ent, name = name, value = old })
+
+	property.set(ent, value)
+
+	if name == "cpnum" then LoadCheckpoints() end
 end)
