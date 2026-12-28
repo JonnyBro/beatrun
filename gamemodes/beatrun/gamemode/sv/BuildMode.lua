@@ -1015,6 +1015,8 @@ net.Receive("BuildMode_Transform", function(len, ply)
 
 	local pivot, axis, delta = ReadFloatVector(), ReadFloatVector(), ReadFloatVector()
 	local deg = net.ReadFloat()
+	-- 1 and 2 move only the start or the end of a zipline or a rope
+	local part = net.ReadUInt(2)
 	local sum = pivot:LengthSqr() + axis:LengthSqr() + delta:LengthSqr() + deg
 
 	-- NaN and infinity
@@ -1029,6 +1031,9 @@ net.Receive("BuildMode_Transform", function(len, ply)
 			local pose = EntityPose(ent)
 			local pos, ang = BuildModeTransform(pose.pos, pose.ang, pivot, axis, deg, delta)
 			local endpos = pose.endpos and BuildModeTransform(pose.endpos, pose.ang, pivot, axis, deg, delta)
+
+			if endpos and part == 1 then endpos = pose.endpos end
+			if endpos and part == 2 then pos = pose.pos end
 
 			table.insert(moved, pose)
 

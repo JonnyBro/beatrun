@@ -9,6 +9,9 @@ local color_center = Color(230, 230, 230)
 local worldaxes = { Vector(1, 0, 0), Vector(0, 1, 0), Vector(0, 0, 1) }
 local RING_SEGMENTS = 48
 
+-- Which part of a zipline or a rope moves, 0 is the whole selection
+local PART_ALL, PART_START, PART_END = 0, 1, 2
+
 local hovered, active = nil, nil
 
 local function EntityCenter(ent)
@@ -30,6 +33,20 @@ local function SelectionPivot()
 	end
 
 	if count > 0 then return pivot / count, first end
+end
+
+local function GizmoPlaces()
+	local pivot, first = SelectionPivot()
+	if not pivot then return {} end
+
+	local places = { { part = PART_ALL, pivot = pivot } }
+
+	if BuildModeTool == "move" and first.GetEndPos and table.Count(buildmode_selected) == 1 then
+		table.insert(places, { part = PART_START, pivot = first:GetPos() })
+		table.insert(places, { part = PART_END, pivot = first:GetEndPos() })
+	end
+
+	return places, first
 end
 
 local function GizmoAxes(ent)
@@ -149,17 +166,18 @@ end
 function BuildModeGizmoPress()
 	if not hovered then return false end
 
-	local pivot, first = SelectionPivot()
-	if not pivot then return false end
+	local _, first = SelectionPivot()
+	if not first then return false end
 
 	local _, _, camang = BuildModeGetCamera()
 
 	active = {
 		kind = hovered.kind,
 		axis = hovered.axis,
+		part = hovered.part,
 		axes = GizmoAxes(first),
 		normal = camang:Forward(),
-		pivot = pivot,
+		pivot = hovered.pivot,
 		delta = Vector(),
 		deg = 0,
 		ents = {}
@@ -229,6 +247,7 @@ local function FinishDrag()
 		end
 
 		net.WriteFloat(active.deg)
+		net.WriteUInt(active.part, 2)
 		net.WriteUInt(table.Count(ents), 16)
 
 		for ent, _ in pairs(ents) do net.WriteEntity(ent) end
@@ -271,49 +290,10 @@ local function DrawRing(pivot, a, b, size, color)
 	end
 end
 
-function BuildModeGizmo(depth, skybox, skybox3d)
-	if depth or skybox or skybox3d then return end
-
-	if active then
-		if input.IsMouseDown(MOUSE_LEFT) then UpdateDrag() end
-
-		for ent, pose in pairs(active.ents) do
-			if IsValid(ent) then
-				local pos, ang = BuildModeTransform(pose.pos, pose.ang, active.pivot, RotationAxis(), active.deg, active.delta)
-
-				ent:SetRenderOrigin(pos)
-				ent:SetRenderAngles(ang)
-			else
-				active.ents[ent] = nil
-			end
-		end
-
-		if not input.IsMouseDown(MOUSE_LEFT) then FinishDrag() end
-	end
-
-	local state = BuildModeGetState()
-	local pivot, first = SelectionPivot()
-
-	if not active and (not pivot or BuildModeIndex ~= 0 or state.dragging) then
-		hovered = nil
-
-		return
-	end
-
-	local axes = active and active.axes or GizmoAxes(first)
-	pivot = active and active.pivot + active.delta or pivot
-
-	local size = GizmoSize(pivot)
-
-	if not active then hovered = not state.camera and not BeatrunUI.IsCursorOverUI() and FindHandle(pivot, axes, size) or nil end
-
-	local handle = active or hovered
-
+local function DrawGizmo(pivot, axes, size, handle)
 	local function HandleColor(kind, i, color)
 		return handle and handle.kind == kind and handle.axis == i and color_hovered or color
 	end
-
-	render.SetColorMaterialIgnoreZ()
 
 	for i = 1, 3 do
 		local j, k = OtherAxes(i)
@@ -331,6 +311,77 @@ function BuildModeGizmo(depth, skybox, skybox3d)
 		local halfsize = Vector(half, half, half)
 
 		render.DrawBox(pivot, angle_zero, -halfsize, halfsize, HandleColor("center", nil, color_center))
+	end
+end
+
+-- Only one end moves, so there is no box to move with it
+local function DrawPartPreview(ent)
+	local from, to = ent:GetPos(), ent:GetEndPos()
+
+	if active.part == PART_START then from = from + active.delta else to = to + active.delta end
+
+	render.SetColorMaterialIgnoreZ()
+	render.DrawBeam(from, to, 5, 0, 1, color_hovered)
+end
+
+function BuildModeGizmo(depth, skybox, skybox3d)
+	if depth or skybox or skybox3d then return end
+
+	if active then
+		if input.IsMouseDown(MOUSE_LEFT) then UpdateDrag() end
+
+		for ent, pose in pairs(active.ents) do
+			if not IsValid(ent) then
+				active.ents[ent] = nil
+			elseif active.part ~= PART_ALL then
+				DrawPartPreview(ent)
+			else
+				local pos, ang = BuildModeTransform(pose.pos, pose.ang, active.pivot, RotationAxis(), active.deg, active.delta)
+
+				ent:SetRenderOrigin(pos)
+				ent:SetRenderAngles(ang)
+			end
+		end
+
+		if not input.IsMouseDown(MOUSE_LEFT) then FinishDrag() end
+	end
+
+	render.SetColorMaterialIgnoreZ()
+
+	if active then
+		local pivot = active.pivot + active.delta
+
+		DrawGizmo(pivot, active.axes, GizmoSize(pivot), active)
+
+		return
+	end
+
+	hovered = nil
+
+	local state = BuildModeGetState()
+	if BuildModeIndex ~= 0 or state.dragging then return end
+
+	local places, first = GizmoPlaces()
+	if #places == 0 then return end
+
+	local axes = GizmoAxes(first)
+
+	if not state.camera and not BeatrunUI.IsCursorOverUI() then
+		for _, place in ipairs(places) do
+			local handle = FindHandle(place.pivot, axes, GizmoSize(place.pivot))
+
+			if handle then
+				hovered = handle
+				hovered.part = place.part
+				hovered.pivot = place.pivot
+
+				break
+			end
+		end
+	end
+
+	for _, place in ipairs(places) do
+		DrawGizmo(place.pivot, axes, GizmoSize(place.pivot), hovered and hovered.part == place.part and hovered)
 	end
 end
 
