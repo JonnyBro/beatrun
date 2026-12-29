@@ -421,6 +421,16 @@ function StartCourse(spawntime)
 	end
 end
 
+hook.Add("BuildModeState", "StopCountdown", function(state)
+	if not state then return end
+
+	hook.Remove("Think", "StartCountdown")
+	hook.Remove("HUDPaint", "StartCountdownHUD")
+	hook.Remove("StartCommand", "StartFreeze")
+
+	StopGhostReplay()
+end)
+
 net.Receive("BeatrunSpawn", function()
 	local spawntime = net.ReadFloat()
 

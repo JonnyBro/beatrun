@@ -532,7 +532,7 @@ local function IsCourseLoadable(data)
 	return false
 end
 
-function LoadCourse(filename)
+function LoadCourse(filename, edit)
 	local dir = string.format("beatrun/courses/%s/", game.GetMap())
 	local raw = file.Read(dir .. filename, "DATA")
 	local save = util.Compress(raw)
@@ -544,6 +544,10 @@ function LoadCourse(filename)
 	end
 
 	if not IsCourseLoadable(raw) then return end
+
+	net.Start("BuildMode_EditCourse")
+		net.WriteBool(edit or false)
+	net.SendToServer()
 
 	Beatrun_SendCourseChunks("BuildMode_ReadCourse", save)
 end
@@ -1402,6 +1406,7 @@ net.Receive("BuildMode", function()
 
 	-- Leaving to play from the camera or coming back from it
 	local play = net.ReadBool()
+	local edit = net.ReadBool()
 	local ply = LocalPlayer()
 
 	playing = play and not BuildMode
@@ -1414,6 +1419,12 @@ net.Receive("BuildMode", function()
 			camang = ply:EyeAngles()
 			camang.r = 0
 			flymode = false
+
+			-- The new position of the player isn't here yet
+			if edit and Course_StartPos ~= vector_origin then
+				campos = Course_StartPos + Vector(0, 0, 64)
+				camang = Angle(0, Course_StartAng, 0)
+			end
 		end
 
 		hook.Add("Think", "BuildModeCamera", BuildModeCameraThink)

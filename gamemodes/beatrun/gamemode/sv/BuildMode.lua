@@ -26,6 +26,7 @@ util.AddNetworkString("BuildMode_Taken")
 util.AddNetworkString("BuildMode_Placed")
 util.AddNetworkString("BuildMode_Invite")
 util.AddNetworkString("BuildMode_Autosave")
+util.AddNetworkString("BuildMode_EditCourse")
 util.AddNetworkString("BuildMode_CourseWarnings")
 
 function Course_Sync(ply)
@@ -699,8 +700,8 @@ timer.Create("BuildModeAutosave", 180, 0, function() BuildModeAutosave() end)
 
 hook.Add("PreCleanupMap", "BuildModeAutosave", function() BuildModeAutosave() end)
 
--- With play the player can come back to the same camera
-function BuildMode_Toggle(ply, play)
+-- With play the player can come back to the same camera, with edit the camera starts at the course spawn
+function BuildMode_Toggle(ply, play, edit)
 	if not CanBuild(ply) then return end
 
 	local wasplaying = ply.BuildModePlaying
@@ -727,6 +728,7 @@ function BuildMode_Toggle(ply, play)
 	net.Start("BuildMode")
 		net.WriteBool(ply.BuildMode)
 		net.WriteBool(ply.BuildModePlaying or ply.BuildMode and wasplaying or false)
+		net.WriteBool(edit or false)
 	net.Send(ply)
 
 	if ply.BuildMode then JoinBuilders(ply) else LeaveBuilders(ply) end
@@ -1020,18 +1022,33 @@ net.Receive("BuildMode_SetSpawn", function(len, ply)
 	Course_Sync()
 end)
 
+net.Receive("BuildMode_EditCourse", function(len, ply) ply.BuildModeEditCourse = net.ReadBool() end)
+
 function Beatrun_ReadCourseNet(len, ply)
 	if not ply:IsSuperAdmin() then return end
 
 	local compressed = Beatrun_ReadCourseChunk(ply)
 	if not compressed then return end
 
+	local edit = ply.BuildModeEditCourse
+	ply.BuildModeEditCourse = nil
+
 	local data = util.Decompress(compressed, COURSE_MAX_SIZE)
 
 	if not data then return print("[BR] Error while loading a course") end
 
 	local success, err = Beatrun_ReadCourse(data)
-	if success then return end
+
+	if success then
+		if edit then
+			if ply.BuildMode then BuildMode_Toggle(ply) end
+
+			ply.BuildModePlaying = nil
+			BuildMode_Toggle(ply, false, true)
+		end
+
+		return
+	end
 
 	print("[BR] Course rejected: " .. err)
 	ply:ChatPrint("Couldn't load the course: " .. err)

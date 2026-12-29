@@ -1082,7 +1082,9 @@ local function AddLocalCourses(scroll, path, files, isAutosave)
 		local tbl = Beatrun_ParseCourse(data)
 		local isReadable = istable(tbl) and isstring(tbl[5])
 		local row = MakeRow(scroll, 64)
-		local loadBtn = MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function()
+		local canLoad = isReadable and LocalPlayer():IsSuperAdmin()
+
+		local function Load(edit)
 			databaseCourseCode = nil
 			localCourseFile = filename
 
@@ -1090,12 +1092,13 @@ local function AddLocalCourses(scroll, path, files, isAutosave)
 			local code = string.upper(string.StripExtension(filename))
 			if string.match(code, "^%w+%-[%w%-]*%w$") then RememberCourseCode(code, raw) end
 
-			LoadCourse(filename)
+			LoadCourse(filename, edit)
 
 			if IsValid(Frame) then Frame:Close() end
-		end)
+		end
 
-		loadBtn:SetEnabled(isReadable and LocalPlayer():IsSuperAdmin())
+		MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function() Load() end):SetEnabled(canLoad)
+		MakeRowButton(row, "#beatrun.coursesmenu.edit", "secondary", function() Load(true) end):SetEnabled(canLoad)
 
 		if not isAutosave then
 			local uploadBtn = MakeRowButton(row, "#beatrun.coursesmenu.upload", "secondary", function() OpenConfirmPopup("#beatrun.coursesmenu.upload", "#beatrun.coursesmenu.upload.confirm", function() UploadCourseFile(path .. filename) end) end)
