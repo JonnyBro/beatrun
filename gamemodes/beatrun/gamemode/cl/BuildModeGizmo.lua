@@ -210,9 +210,8 @@ local function UpdateDrag()
 		local u = (active.start - active.pivot):GetNormalized()
 		local v = axes[i]:Cross(u)
 		local offset = value - active.pivot
-		local step = input.IsKeyDown(KEY_LCONTROL) and 1 or 15
 
-		active.deg = math.Round(math.deg(math.atan2(offset:Dot(v), offset:Dot(u))) / step) * step
+		active.deg = BuildModeSnapAngle(math.deg(math.atan2(offset:Dot(v), offset:Dot(u))))
 	else
 		local diff = value - active.start
 		active.delta = Vector()

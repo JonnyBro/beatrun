@@ -922,7 +922,14 @@ local function BuildActions(x, y, width)
 		if self:GetText() ~= text then self:SetText(text) end
 	end
 
-	Action(tools, "#beatrun.buildmode.action.help", "H", "secondary", function() BuildModeToggleHelp() end)
+	local angleBtn = Action(tools, "#beatrun.buildmode.action.anglestep", "M", "secondary", function() buildmodeinputs[KEY_M]() end)
+
+	angleBtn.Think = function(self)
+		local step = BuildModeAngleStep()
+		local text = string.upper(L("beatrun.buildmode.action.anglestep")) .. ": " .. (step > 0 and step or string.upper(L("beatrun.buildmode.off"))) .. "  [M]"
+
+		if self:GetText() ~= text then self:SetText(text) end
+	end
 
 	local play = Row()
 	Action(play, "#beatrun.buildmode.action.play", "P", "secondary", function() BuildModePlay() end)
@@ -936,6 +943,8 @@ local function BuildActions(x, y, width)
 	Action(course, "#beatrun.buildmode.action.save", "", "primary", function()
 		if BeatrunUI.OpenCourseSave then BeatrunUI.OpenCourseSave() end
 	end):SetText(string.upper(L("beatrun.buildmode.action.save")))
+
+	Action(course, "#beatrun.buildmode.action.help", "H", "secondary", function() BuildModeToggleHelp() end)
 
 	local exit = Row()
 	Action(exit, "#beatrun.buildmode.action.exit", "", "secondary", function() RunConsoleCommand("Beatrun_BuildMode") end):SetText(string.upper(L("beatrun.buildmode.action.exit")))
@@ -1137,6 +1146,7 @@ local HELP = {
 		title = "#beatrun.buildmode.help.other",
 		keys = {
 			{ "N", "#beatrun.buildmode.hint.grid" },
+			{ "M", "#beatrun.buildmode.hint.anglestep" },
 			{ "CTRL+Z", "#beatrun.buildmode.hint.undo" },
 			{ "CTRL+Y", "#beatrun.buildmode.hint.redo" },
 			{ "ESC", "#beatrun.buildmode.hint.deselect" },

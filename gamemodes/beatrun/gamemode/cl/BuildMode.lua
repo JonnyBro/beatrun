@@ -269,6 +269,27 @@ function BuildModeSnapToGrid(value)
 	return math.Round(value / grid) * grid
 end
 
+local anglesteps = { 0, 1, 5, 10, 15, 22.5, 30, 45, 90 }
+local anglestepindex = 5
+
+function BuildModeAngleStep()
+	return anglesteps[anglestepindex]
+end
+
+function BuildModeSnapAngle(value)
+	local step = input.IsKeyDown(KEY_LCONTROL) and 1 or BuildModeAngleStep()
+	if step == 0 then return value end
+
+	return math.Round(value / step) * step
+end
+
+-- One press or wheel notch, 1 degree if the step is off
+local function TurnAngle(axis, sign)
+	local step = input.IsKeyDown(KEY_LCONTROL) and 1 or math.max(BuildModeAngleStep(), 1)
+
+	BuildModeAngle:RotateAroundAxis(axis, step * sign)
+end
+
 function BuildModeGetState()
 	return {
 		dragging = dragging,
@@ -653,30 +674,22 @@ buildmodeinputs = {
 			return
 		end
 
-		local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
-
-		BuildModeAngle:RotateAroundAxis(Vector(1, 0, 0), 15 * mult)
+		TurnAngle(Vector(1, 0, 0), 1)
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,
 	[KEY_C] = function()
-		local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
-
-		BuildModeAngle:RotateAroundAxis(Vector(1, 0, 0), -15 * mult)
+		TurnAngle(Vector(1, 0, 0), -1)
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,
 	[KEY_V] = function()
-		local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
-
-		BuildModeAngle:RotateAroundAxis(Vector(0, 1, 0), 15 * mult)
+		TurnAngle(Vector(0, 1, 0), 1)
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,
 	[KEY_B] = function()
-		local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
-
-		BuildModeAngle:RotateAroundAxis(Vector(0, 1, 0), -15 * mult)
+		TurnAngle(Vector(0, 1, 0), -1)
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,
@@ -812,6 +825,12 @@ buildmodeinputs = {
 	end,
 	[KEY_N] = function()
 		gridindex = gridindex % #gridsizes + 1
+
+		surface.PlaySound("buttonrollover.ogg")
+	end,
+	[KEY_M] = function()
+		local back = input.IsKeyDown(KEY_LSHIFT) and -1 or 1
+		anglestepindex = (anglestepindex - 1 + back) % #anglesteps + 1
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,
@@ -1010,9 +1029,7 @@ buildmodeinputsmouse = {
 		if camcontrol and not usedown then
 			ChangeCameraSpeed(0.8)
 		elseif not usedown then
-			local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
-
-			BuildModeAngle:RotateAroundAxis(Vector(0, 0, 1), -15 * mult)
+			TurnAngle(Vector(0, 0, 1), -1)
 
 			surface.PlaySound("buttonrollover.ogg")
 		else
@@ -1031,9 +1048,7 @@ buildmodeinputsmouse = {
 		if camcontrol and not usedown then
 			ChangeCameraSpeed(1.25)
 		elseif not usedown then
-			local mult = input.IsKeyDown(KEY_LCONTROL) and 0.06666666666666667 or 1
-
-			BuildModeAngle:RotateAroundAxis(Vector(0, 0, 1), 15 * mult)
+			TurnAngle(Vector(0, 0, 1), 1)
 
 			surface.PlaySound("buttonrollover.ogg")
 		else
