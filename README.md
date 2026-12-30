@@ -9,10 +9,10 @@
 *[Русский | Russian](./README.ru.md)*
 
 > [!IMPORTANT]
-> I (@JonnyBro) want to clarify that (somewhat) recent courses menu UI was made by me with the help of AI.\
-> I just want to let people know that I do know how to code and the AI just helped me do that in a couple of days, instead of weeks/months. I did read the code that was produced and did change it heavily.\
-> If you don't like the usage of AI I suggest you to either not play this addon or make your own fork and remove the UI code.\
-> The project is maintained by real people, not AI agents.
+> I (@JonnyBro) want to mention that the recent UI changes, the build mode and some other changes were made with the help of AI.\
+> I do know how to code, the AI just helped me do that in a couple of days, instead of weeks/months. I did read the code it wrote and did change it heavily.\
+> If you don't like the usage of AI in this project, don't play it or make your own fork.\
+> The project was and still is maintained by real people, not AI agents.
 
 ---
 
@@ -62,20 +62,20 @@ Beatrun is an **infamous parkour gamemode for Garry's Mod**, now fully open-sour
   The Tools menu category is gone.
 - HUD and keystrokes hide when a big window is open.
 - Keystrokes show the real key state and have a walk key now.
-- New scoreboard.
+- New leaderboard on the HUD, for courses and gamemodes.
 - Localization in **9 languages**.
 
 ### Courses Database
 
 - **[courses.jbro.top](https://courses.jbro.top)** - website with every uploaded course, previews, leaderboards and player profiles (**[source code](https://github.com/JonnyBro/beatrun-courses-server)**).
 - Press F4 in game to browse courses, load them by code or upload yours.
-- Your times are sent to the leaderboards automatically when you finish a course, just set your key in F4 -> Profile.
+- Sign in through Steam in F4 -> Profile to upload courses and get on the leaderboards. Your times are then sent automatically when you finish a course, you can turn that off in F4 -> Settings -> Courses database.
 - You can update your course without changing its code, from the game or from the website. Its leaderboard gets wiped though.
 - Saving a course over an old local file of it, so you don't end up with 20 copies.
 
 ### Build Mode
 
-- New interface with a props palette, search and hints for the keys you can press right now. Press `H` to see all of them.
+- New interface with a props palette, search and hints for the keys you can press right now. Press `H` to see all of them, change them in F4 -> Settings -> Build mode keys.
 - **Free camera**: your character stays in place while you fly around. Hold RMB to look, click the mouse wheel to keep flying.
 - **Playtest** with `P`: you run the course from the spawn and come back to the editor after the finish, or earlier with `P`. You'll see the path of your last run with the length and height of every jump, and your time at every checkpoint.
 - **Move and rotate gizmos** (`W` / `E`), even for each end of a zipline. Hold `SHIFT` while dragging to make a copy. In the properties panel you can type exact numbers or drag them with the mouse, for several objects at once too.
