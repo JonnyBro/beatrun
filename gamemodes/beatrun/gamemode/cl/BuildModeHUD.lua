@@ -575,6 +575,86 @@ local function FormatNumber(value, digits)
 	return text == "-0" and "0" or text
 end
 
+-- Numbers with + - * / ^ and brackets, returns nothing if there is a mistake
+local function Calculate(text)
+	text = string.gsub(string.gsub(text, "%s", ""), ",", ".")
+
+	local pos = 1
+	local Sum
+
+	local function Take(pattern)
+		local found = string.match(text, "^" .. pattern, pos)
+		if found then pos = pos + #found end
+
+		return found
+	end
+
+	local function Factor()
+		if Take("%+") then return Factor() end
+
+		if Take("%-") then
+			local value = Factor()
+
+			return value and -value
+		end
+
+		local value
+
+		if Take("%(") then
+			value = Sum()
+
+			if not Take("%)") then return end
+		else
+			value = tonumber(Take("%d*%.?%d*"))
+		end
+
+		if value and Take("%^") then
+			local power = Factor()
+
+			return power and value ^ power
+		end
+
+		return value
+	end
+
+	local function Product()
+		local value = Factor()
+
+		while value do
+			local sign = Take("[*/]")
+			if not sign then break end
+
+			local other = Factor()
+			if not other then return end
+
+			value = sign == "*" and value * other or value / other
+		end
+
+		return value
+	end
+
+	Sum = function()
+		local value = Product()
+
+		while value do
+			local sign = Take("[+-]")
+			if not sign then break end
+
+			local other = Product()
+			if not other then return end
+
+			value = sign == "+" and value + other or value - other
+		end
+
+		return value
+	end
+
+	local result = Sum()
+
+	-- Division by zero gives infinity or NaN
+	if result and pos > #text and math.abs(result) < math.huge then return result end
+end
+
 local SHARED_ROWS = { position = true, angle = true, highlight = true, ai = true }
 
 -- Rows of all entities together: every field and toggle gets a list of targets
@@ -712,7 +792,7 @@ local function BuildInspector()
 			local value = CommonValue(targets)
 
 			OpenFieldEditor(field, "", value and FormatNumber(value) or "", nil, function(text)
-				local number = tonumber(string.Replace(string.Trim(text), ",", "."))
+				local number = Calculate(text)
 
 				if number then SetProperty(list, name, number) end
 			end)
