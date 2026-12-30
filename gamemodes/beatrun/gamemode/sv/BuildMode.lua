@@ -1217,14 +1217,14 @@ function Beatrun_ReadCourseNet(len, ply)
 
 	if not data then return print("[BR] Error while loading a course") end
 
+	local builders = OtherBuilders(ply)
 	local success, err = Beatrun_ReadCourse(data)
 
 	if success then
 		if edit then
-			if ply.BuildMode then BuildMode_Toggle(ply) end
+			table.insert(builders, ply)
 
-			ply.BuildModePlaying = nil
-			BuildMode_Toggle(ply, false, true)
+			for _, builder in ipairs(builders) do BuildMode_Toggle(builder, false, true) end
 		end
 
 		return
@@ -1254,6 +1254,15 @@ function Beatrun_ReadCourse(data, id)
 	if not course then return false, err end
 
 	if course.dropped > 0 then print(string.format("[BR] Course %s: skipped %d invalid elements", id, course.dropped)) end
+
+	BuildModeAutosave()
+
+	-- The course starts for everyone
+	for _, ply in ipairs(player.GetAll()) do
+		if ply.BuildMode then BuildMode_Toggle(ply) end
+
+		ply.BuildModePlaying = nil
+	end
 
 	game.CleanUpMap()
 
