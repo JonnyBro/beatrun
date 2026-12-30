@@ -549,7 +549,7 @@ net.Receive("BuildMode_Autosave", function()
 	file.CreateDir(dir)
 
 	if not file.Write(dir .. os.time() .. ".txt", data) then
-		notification.AddLegacy("#beatrun.coursesmenu.notification.save.failed", NOTIFY_ERROR, 5)
+		BeatrunUI.Notify("#beatrun.coursesmenu.notification.save.failed", NOTIFY_ERROR, 5)
 
 		return
 	end
@@ -597,7 +597,7 @@ local function IsCourseLoadable(data)
 	local course, err = Beatrun_CheckCourseData(data)
 	if course then return true end
 
-	notification.AddLegacy(language.GetPhrase("beatrun.coursesmenu.notification.invalid"):format(err), NOTIFY_ERROR, 6)
+	BeatrunUI.Notify(language.GetPhrase("beatrun.coursesmenu.notification.invalid"):format(err), NOTIFY_ERROR, 6)
 	print("[BR] Course rejected: " .. err)
 
 	return false
@@ -788,7 +788,7 @@ buildmodeinputs = {
 		if camcontrol then return end
 
 		if BuildModeLocked[playerstart] then
-			notification.AddLegacy("#beatrun.buildmode.spawnlocked", NOTIFY_ERROR, 3)
+			BeatrunUI.Notify("#beatrun.buildmode.spawnlocked", NOTIFY_ERROR, 3)
 
 			return
 		end
@@ -958,15 +958,15 @@ net.Receive("BuildMode_Undone", function()
 	local prefix = net.ReadBool() and "beatrun.buildmode.redo." or "beatrun.buildmode.undo."
 
 	if kind == "" then
-		notification.AddLegacy("#" .. prefix .. "nothing", NOTIFY_HINT, 3)
+		BeatrunUI.Notify("#" .. prefix .. "nothing", NOTIFY_HINT, 3)
 
 		return
 	end
 
-	if skipped > 0 then notification.AddLegacy(language.GetPhrase("beatrun.buildmode.undo.skipped"):format(skipped), NOTIFY_ERROR, 5) end
+	if skipped > 0 then BeatrunUI.Notify(language.GetPhrase("beatrun.buildmode.undo.skipped"):format(skipped), NOTIFY_ERROR, 5) end
 	if count == 0 then return end
 
-	notification.AddLegacy(language.GetPhrase(prefix .. kind):format(count), NOTIFY_UNDO, 3)
+	BeatrunUI.Notify(language.GetPhrase(prefix .. kind):format(count), NOTIFY_UNDO, 3)
 	surface.PlaySound("buttons/button15.wav")
 
 	timer.Simple(0.1, LoadCheckpoints)
@@ -1637,7 +1637,7 @@ net.Receive("BuildMode", function()
 
 		if play then
 			ply:SetEyeAngles(camang)
-			notification.AddLegacy("#beatrun.buildmode.play.back", NOTIFY_HINT, 5)
+			BeatrunUI.Notify("#beatrun.buildmode.play.back", NOTIFY_HINT, 5)
 		end
 
 		if IsValid(BodyAnim) then BodyAnim:SetRenderOrigin(nil) end

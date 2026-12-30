@@ -19,7 +19,7 @@ function BuildModeTakenBy(ent)
 end
 
 function BuildModeNotifyTaken(name)
-	notification.AddLegacy(language.GetPhrase("beatrun.buildmode.taken"):format(name), NOTIFY_ERROR, 3)
+	BeatrunUI.Notify(language.GetPhrase("beatrun.buildmode.taken"):format(name), NOTIFY_ERROR, 3)
 end
 
 function BuildModeSendSelection()

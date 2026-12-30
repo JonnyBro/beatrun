@@ -102,9 +102,9 @@ hook.Add("PlayerNoClip", "BlockNoClip", function(ply, enabled)
 		ply:SetNW2Int("CPNum", -1)
 
 		if CLIENT and IsFirstTimePredicted() then
-			notification.AddLegacy(language.GetPhrase("beatrun.misc.noclipdetected"), NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.misc.noclipdetected", NOTIFY_ERROR, 4)
 		elseif SERVER and game.SinglePlayer() then
-			ply:SendLua("notification.AddLegacy(\"#beatrun.misc.noclipdetected\", NOTIFY_ERROR, 4)")
+			BeatrunNotify(ply, "#beatrun.misc.noclipdetected", NOTIFY_ERROR, 4)
 		end
 
 		return true

@@ -1098,7 +1098,7 @@ local function BuildPalette()
 		if model == "" then return end
 
 		if not BuildModeIsValidModelPath(model) then
-			notification.AddLegacy(L("beatrun.buildmode.custom.invalid"):format(model), NOTIFY_ERROR, 4)
+			BeatrunUI.Notify(L("beatrun.buildmode.custom.invalid"):format(model), NOTIFY_ERROR, 4)
 			surface.PlaySound("buttons/button10.wav")
 
 			return
@@ -2009,6 +2009,11 @@ ApplyLayout = function()
 	docks.status:SetVisible(not layout.hidden)
 
 	for _, name in ipairs({ "left", "bottom", "right" }) do docks[name]:SetVisible(layout[name] and not layout.hidden) end
+
+	UI.NotifyArea = {
+		right = ScrW() - (docks.right:IsVisible() and docks.right:GetWide() or 0) - S(12),
+		bottom = (layout.hidden and ScrH() or bottom) - S(12)
+	}
 end
 
 local function CreatePanels()
@@ -2039,6 +2044,8 @@ hook.Add("BuildModeState", "BMPanel", function(state)
 		CreatePanels()
 	else
 		RemovePanels()
+
+		UI.NotifyArea = nil
 	end
 end)
 

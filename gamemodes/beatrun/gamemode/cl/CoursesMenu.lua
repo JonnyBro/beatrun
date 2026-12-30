@@ -411,7 +411,7 @@ local function ShowCourseSaveMenu(data, warnings)
 
 			local path = localDir .. saved .. ".txt"
 
-			notification.AddLegacy(L("beatrun.coursesmenu.notification.save.success"):format(path), NOTIFY_GENERIC, 6)
+			BeatrunUI.Notify(L("beatrun.coursesmenu.notification.save.success"):format(path), NOTIFY_GENERIC, 6)
 
 			if replaceFile and replaceFile ~= saved .. ".txt" then file.Delete(localDir .. replaceFile, "DATA") end
 
@@ -546,7 +546,7 @@ local function FetchAndSaveCourse(course)
 
 	http.Fetch(SiteUrl() .. "/api/courses/download", function(body, _, _, code)
 		if code ~= 200 then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			LogApiError("/api/courses/download", code, body)
 
 			return
@@ -554,7 +554,7 @@ local function FetchAndSaveCourse(course)
 
 		local res = util.JSONToTable(body)
 		if res and res.code and res.code ~= 200 then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			LogApiError("/api/courses/download", code, body, res)
 
 			return
@@ -564,7 +564,7 @@ local function FetchAndSaveCourse(course)
 
 		local valid, err = Beatrun_CheckCourseData(data)
 		if not valid then
-			notification.AddLegacy(language.GetPhrase("beatrun.coursesmenu.notification.invalid"):format(err), NOTIFY_ERROR, 6)
+			BeatrunUI.Notify(language.GetPhrase("beatrun.coursesmenu.notification.invalid"):format(err), NOTIFY_ERROR, 6)
 			print("[BR] Course " .. course.code .. " rejected: " .. err)
 
 			return
@@ -574,14 +574,14 @@ local function FetchAndSaveCourse(course)
 
 		RememberCourseCode(course.code, data)
 		if not path then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.save.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.save.failed", NOTIFY_ERROR, 4)
 
 			return
 		end
 
-		notification.AddLegacy(language.GetPhrase("#beatrun.coursesmenu.notification.save.success"):format(path), NOTIFY_GENERIC, 4)
+		BeatrunUI.Notify(language.GetPhrase("#beatrun.coursesmenu.notification.save.success"):format(path), NOTIFY_GENERIC, 4)
 	end, function(err)
-		notification.AddLegacy("#beatrun.coursesmenu.notification.openconsole", NOTIFY_ERROR, 4)
+		BeatrunUI.Notify("#beatrun.coursesmenu.notification.openconsole", NOTIFY_ERROR, 4)
 		print("> /api/courses/download\nError: ", err)
 	end, headers)
 end
@@ -593,7 +593,7 @@ local function FetchAndStartCourse(code)
 
 	http.Fetch(SiteUrl() .. "/api/courses/download", function(body, _, _, status)
 		if status ~= 200 then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			LogApiError("/api/courses/download", status, body)
 
 			return
@@ -601,7 +601,7 @@ local function FetchAndStartCourse(code)
 
 		local res = util.JSONToTable(body)
 		if res and res.code and res.code ~= 200 then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			LogApiError("/api/courses/download", status, body, res)
 
 			return
@@ -614,9 +614,9 @@ local function FetchAndStartCourse(code)
 		localCourseFile = nil
 
 		RememberCourseCode(code, data)
-		notification.AddLegacy(language.GetPhrase("#beatrun.coursesmenu.notification.startingcourse"):format(code), NOTIFY_GENERIC, 4)
+		BeatrunUI.Notify(language.GetPhrase("#beatrun.coursesmenu.notification.startingcourse"):format(code), NOTIFY_GENERIC, 4)
 	end, function(err)
-		notification.AddLegacy("#beatrun.coursesmenu.notification.openconsole", NOTIFY_ERROR, 4)
+		BeatrunUI.Notify("#beatrun.coursesmenu.notification.openconsole", NOTIFY_ERROR, 4)
 		print("> /api/courses/download\nError: ", err)
 	end, headers)
 end
@@ -625,14 +625,14 @@ function UploadCourseFile(course, updateCode)
 	local token = GetToken()
 
 	if not token then
-		notification.AddLegacy("#beatrun.coursesmenu.notification.nokey", NOTIFY_ERROR, 4)
+		BeatrunUI.Notify("#beatrun.coursesmenu.notification.nokey", NOTIFY_ERROR, 4)
 
 		return
 	end
 
 	local raw = file.Read(course, "DATA")
 	if not raw then
-		notification.AddLegacy("#beatrun.coursesmenu.notification.read.failed", NOTIFY_ERROR, 4)
+		BeatrunUI.Notify("#beatrun.coursesmenu.notification.read.failed", NOTIFY_ERROR, 4)
 
 		return
 	end
@@ -655,7 +655,7 @@ function UploadCourseFile(course, updateCode)
 			local duplicate = res and istable(res.data) and res.data.duplicate
 
 			if isstring(duplicate) then
-				notification.AddLegacy(L("beatrun.coursesmenu.notification.upload.duplicate"):format(duplicate), NOTIFY_ERROR, 8)
+				BeatrunUI.Notify(L("beatrun.coursesmenu.notification.upload.duplicate"):format(duplicate), NOTIFY_ERROR, 8)
 				print("> " .. tostring(res.message))
 
 				return
@@ -668,7 +668,7 @@ function UploadCourseFile(course, updateCode)
 			if banReason then
 				ShowBannedPopup(banReason)
 			else
-				notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+				BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			end
 
 			LogApiError(endpoint, code, body)
@@ -678,7 +678,7 @@ function UploadCourseFile(course, updateCode)
 
 		local res = util.JSONToTable(body)
 		if res and res.code and res.code ~= 200 then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			LogApiError(endpoint, code, body, res)
 
 			return
@@ -687,14 +687,14 @@ function UploadCourseFile(course, updateCode)
 		if updateCode then
 			local removed = res and istable(res.data) and res.data.removedRecords or 0
 
-			notification.AddLegacy(L("beatrun.coursesmenu.notification.update.success"):format(updateCode, removed), NOTIFY_GENERIC, 6)
+			BeatrunUI.Notify(L("beatrun.coursesmenu.notification.update.success"):format(updateCode, removed), NOTIFY_GENERIC, 6)
 		else
-			notification.AddLegacy("#beatrun.coursesmenu.notification.upload.success", NOTIFY_GENERIC, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.upload.success", NOTIFY_GENERIC, 4)
 		end
 
 		print("> " .. tostring(res and res.message or body))
 	end, function(err)
-		notification.AddLegacy("#beatrun.coursesmenu.notification.openconsole", NOTIFY_ERROR, 4)
+		BeatrunUI.Notify("#beatrun.coursesmenu.notification.openconsole", NOTIFY_ERROR, 4)
 		print("> " .. endpoint .. "\nError: ", err)
 	end, headers)
 end
@@ -848,7 +848,7 @@ function Beatrun_SubmitCourseRecord(time, splits)
 		if code == 404 then return end -- Course is not in the database
 
 		if code == 202 then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.record.pending", NOTIFY_HINT, 6)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.record.pending", NOTIFY_HINT, 6)
 
 			return
 		end
@@ -856,7 +856,7 @@ function Beatrun_SubmitCourseRecord(time, splits)
 		local banReason = GetBanReason(body)
 
 		if banReason then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.banned", NOTIFY_ERROR, 6)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.banned", NOTIFY_ERROR, 6)
 			print("> /api/courses/records\n" .. L("beatrun.coursesmenu.banned.text"):format(banReason))
 
 			return
@@ -865,17 +865,17 @@ function Beatrun_SubmitCourseRecord(time, splits)
 		local res = util.JSONToTable(body or "")
 
 		if code ~= 200 or not res or not res.data then
-			if code == 400 then notification.AddLegacy("#beatrun.coursesmenu.notification.record.rejected", NOTIFY_ERROR, 5) end
+			if code == 400 then BeatrunUI.Notify("#beatrun.coursesmenu.notification.record.rejected", NOTIFY_ERROR, 5) end
 
 			LogApiError("/api/courses/records", code, body, res)
 			return
 		end
 
 		if res.data.personalBest then
-			notification.AddLegacy(language.GetPhrase("#beatrun.coursesmenu.notification.record.pb"):format(res.data.position), NOTIFY_GENERIC, 5)
+			BeatrunUI.Notify(language.GetPhrase("#beatrun.coursesmenu.notification.record.pb"):format(res.data.position), NOTIFY_GENERIC, 5)
 			surface.PlaySound("buttons/bell1.wav")
 		else
-			notification.AddLegacy(language.GetPhrase("#beatrun.coursesmenu.notification.record.saved"):format(res.data.position), NOTIFY_HINT, 4)
+			BeatrunUI.Notify(language.GetPhrase("#beatrun.coursesmenu.notification.record.saved"):format(res.data.position), NOTIFY_HINT, 4)
 		end
 	end, function(err) print("> /api/courses/records\nError: ", err) end, headers)
 end
@@ -1551,9 +1551,9 @@ local function PollLink()
 					})
 				end
 
-				notification.AddLegacy("#beatrun.coursesmenu.signin.done", NOTIFY_GENERIC, 4)
+				BeatrunUI.Notify("#beatrun.coursesmenu.signin.done", NOTIFY_GENERIC, 4)
 			else
-				notification.AddLegacy("#beatrun.coursesmenu.signin.expired", NOTIFY_ERROR, 4)
+				BeatrunUI.Notify("#beatrun.coursesmenu.signin.expired", NOTIFY_ERROR, 4)
 				LogApiError("/api/link/poll", code, body, res)
 			end
 
@@ -1578,7 +1578,7 @@ local function StartLink()
 			local data = res and res.data
 
 			if code ~= 200 or not istable(data) or not isstring(data.poll) or not isstring(data.code) or not string.match(data.code, "^%w%w%w%w%-%w%w%w%w$") then
-				notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+				BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 				LogApiError("/api/link/start", code, body, res)
 
 				return
@@ -1599,7 +1599,7 @@ local function StartLink()
 			RefreshProfile()
 		end,
 		failed = function(err)
-			notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			print("> /api/link/start\nError: ", err)
 		end
 	})
@@ -1634,7 +1634,7 @@ hook.Add("InitPostEntity", "Beatrun_LegacyKeyReminder", function()
 			local res = code == 200 and util.JSONToTable(body or "")
 			if not res or not res.legacy then return end
 
-			notification.AddLegacy("#beatrun.coursesmenu.signin.legacy.short", NOTIFY_HINT, 10)
+			BeatrunUI.Notify("#beatrun.coursesmenu.signin.legacy.short", NOTIFY_HINT, 10)
 			print("[BR] " .. L("beatrun.coursesmenu.signin.legacy"))
 		end, nil, {
 			key = token

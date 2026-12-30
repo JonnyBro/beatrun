@@ -213,7 +213,7 @@ function ulx.invalidaterun(calling_ply, target_plys)
 	for _, ply in ipairs(target_plys) do
 		if ply:GetNW2Int("CPNum", 1) ~= -1 then
 			ply:SetNW2Int("CPNum", -1)
-			ply:SendLua([[notification.AddLegacy("#beatrun.misc.runinvalidated", NOTIFY_ERROR, 5)]])
+			BeatrunNotify(ply, "#beatrun.misc.runinvalidated", NOTIFY_ERROR, 5)
 
 			table.insert(affected, ply)
 		end

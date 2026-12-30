@@ -917,7 +917,7 @@ function BuildMode_SetPerm(ply, allowed)
 	if not allowed and ply.BuildMode then BuildMode_Toggle(ply) end
 
 	if changed then
-		ply:SendLua(string.format([[notification.AddLegacy("#beatrun.buildmode.invite.%s", NOTIFY_HINT, 8)]], allowed and "granted" or "revoked"))
+		BeatrunNotify(ply, "#beatrun.buildmode.invite." .. (allowed and "granted" or "revoked"), NOTIFY_HINT, 8)
 	end
 end
 
@@ -1483,7 +1483,7 @@ end)
 
 net.Receive("BuildMode_SaveCourse", function(len, ply)
 	if not CanBuild(ply) then
-		ply:SendLua([[notification.AddLegacy("#beatrun.coursesmenu.notification.save.notallowed", NOTIFY_ERROR, 5)]])
+		BeatrunNotify(ply, "#beatrun.coursesmenu.notification.save.notallowed", NOTIFY_ERROR, 5)
 
 		return
 	end
