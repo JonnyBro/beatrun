@@ -1492,7 +1492,7 @@ net.Receive("BuildMode", function()
 
 		ply:DrawViewModel(false)
 
-		hook.Run("BuildModeState", true)
+		hook.Run("BuildModeState", true, play)
 	else
 		-- Cancels unfinished moving
 		buildmodeinputsmouse[MOUSE_RIGHT]()
@@ -1527,6 +1527,6 @@ net.Receive("BuildMode", function()
 
 		CheckpointNumber = play and Course_Name ~= "" and -1 or 1
 
-		hook.Run("BuildModeState", false)
+		hook.Run("BuildModeState", false, play)
 	end
 end)
