@@ -1586,7 +1586,8 @@ hook.Add("BodyAnimStart", "BeatrunSpineBend", function()
 	spinelength = 0
 
 	if IsValid(BodyAnim) then
-		BeatrunIK.AddBoneCallback(BodyAnim, SpineBend)
+		-- Before the foot IK: it lowers the spine bone this bend turns around, and the camera would move
+		BeatrunIK.AddBoneCallback(BodyAnim, SpineBend, true)
 	end
 end)
 

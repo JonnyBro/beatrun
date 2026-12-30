@@ -69,6 +69,46 @@ local function HangFeet(ent)
 	end
 end
 
+-- How much of the drop each spine bone takes. Follows the bone lengths, so the whole back stretches evenly
+local spinedrop = {
+	["ValveBiped.Bip01_Spine"] = 0.8,
+	["ValveBiped.Bip01_Spine1"] = 0.6,
+	["ValveBiped.Bip01_Spine2"] = 0.43
+}
+
+-- Only the hips and legs go down: the camera is on the head, and shots come from EyePos, so the head has to stay
+local function LowerHips(ent, drop)
+	if not ent.ikhips then
+		local pelvis, spine = ent:LookupBone("ValveBiped.Bip01_Pelvis"), ent:LookupBone("ValveBiped.Bip01_Spine")
+		if not pelvis or not spine then return end
+
+		local upper = {}
+
+		for _, bone in ipairs(IK.GetSubtree(ent, spine)) do
+			upper[bone] = true
+		end
+
+		ent.ikhips = {}
+
+		for _, bone in ipairs(IK.GetSubtree(ent, pelvis)) do
+			if not upper[bone] then ent.ikhips[#ent.ikhips + 1] = bone end
+		end
+
+		ent.ikspine = {}
+
+		for name, fraction in pairs(spinedrop) do
+			local bone = ent:LookupBone(name)
+			if bone then ent.ikspine[bone] = fraction end
+		end
+	end
+
+	IK.MoveBones(ent, ent.ikhips, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, -drop)
+
+	for bone, fraction in pairs(ent.ikspine) do
+		IK.MoveBone(ent, bone, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, -drop * fraction)
+	end
+end
+
 local function FootIK(ent)
 	if ikweight <= 0 and hangweight <= 0 then return end
 
@@ -85,6 +125,8 @@ local function FootIK(ent)
 	end
 
 	if ikweight <= 0 then return end
+
+	LowerHips(ent, footdrop * ikweight)
 
 	local fwd = ent:GetAngles():Forward()
 
@@ -195,6 +237,4 @@ hook.Add("Think", "BeatrunFootIK", function()
 		footnormal[1]:SetUnpacked(0, 0, 1)
 		footnormal[2]:SetUnpacked(0, 0, 1)
 	end
-
-	BodyAnimFootDrop = footdrop * ikweight
 end)

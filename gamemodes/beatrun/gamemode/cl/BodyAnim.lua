@@ -172,7 +172,6 @@ camjoint = "eyes"
 
 BodyAnimCrouchLerp = 1
 BodyAnimCrouchLerpZ = 0
-BodyAnimFootDrop = 0
 BodyAnimLimitEase = false
 
 CamShake = false
@@ -744,8 +743,6 @@ function BodyAnimCalcView2(ply, pos, angles, fov, ...)
 						BodyAnimCrouchLerp = math.Approach(BodyAnimCrouchLerp, 1, FrameTime() * 5)
 					end
 				end
-
-				pos.z = pos.z - BodyAnimFootDrop
 
 				if BodyAnimPosEaseLerp < 1 then
 					local easedpos = LerpVector(BodyAnimPosEaseLerp, BodyAnimPosEase, pos)
