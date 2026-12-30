@@ -143,6 +143,8 @@ if CLIENT then
 			LocalPlayer():EmitSound("a_tt_finish_negative.ogg")
 		end
 
+		hook.Run("BeatrunFinish", totaltime, table.Copy(cptimes), pbtimes, pbtotal)
+
 		if CourseGhost:GetBool() then StopGhostRecording(pbtotal == 0, totaltime < pbtotal) end
 
 		net.Start("Checkpoint_Finish")
