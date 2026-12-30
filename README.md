@@ -9,10 +9,10 @@
 *[Русский | Russian](./README.ru.md)*
 
 > [!IMPORTANT]
-> I (@JonnyBro) want to clarify that (somewhat) recent courses menu UI was made with the help of AI (Claude).\
+> I (@JonnyBro) want to clarify that (somewhat) recent courses menu UI was made by me with the help of AI.\
 > I just want to let people know that I do know how to code and the AI just helped me do that in a couple of days, instead of weeks/months. I did read the code that was produced and did change it heavily.\
 > If you don't like the usage of AI I suggest you to either not play this addon or make your own fork and remove the UI code.\
-> All other code was (and still is) maintained by real people.
+> The project is maintained by real people, not AI agents.
 
 ---
 

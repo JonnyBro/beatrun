@@ -73,7 +73,7 @@ function BuildModeFaceShifts(mins, maxs, axes, ignore)
 	local boxes = {}
 
 	for _, ent in ipairs(ents.FindInBox(mins - margin, maxs + margin)) do
-		if ent:GetClass() == "prop_physics" and not ignore[ent] then
+		if ent:GetClass() == "prop_physics" and not ignore[ent] and not BuildModeHidden[ent] then
 			local entmins, entmaxs = BuildModeWorldBox(ent:GetPos(), ent:GetAngles(), ent:GetRenderBounds())
 
 			table.insert(boxes, { mins = entmins, maxs = entmaxs })

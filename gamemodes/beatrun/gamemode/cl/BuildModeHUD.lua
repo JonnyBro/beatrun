@@ -642,19 +642,22 @@ local function ScrubValue(name, value, pixels)
 end
 
 local function PreviewProperty(ent, name, value)
-	if not IsValid(ent) or ent.GetEndPos then return end
+	if not IsValid(ent) then return end
+
+	local pos, ang = ent:GetPos(), ent:GetAngles()
+	local endpos = ent.GetEndPos and ent:GetEndPos()
 
 	if ANGLE_FIELDS[name] then
-		local ang = ent:GetAngles()
 		ang[ANGLE_FIELDS[name]] = value
-
-		ent:SetRenderAngles(ang)
 	elseif name == "x" or name == "y" or name == "z" then
-		local pos = ent:GetPos()
 		pos[name] = value
-
-		ent:SetRenderOrigin(pos)
+	elseif endpos and string.StartsWith(name, "end") then
+		endpos[string.sub(name, 4)] = value
+	else
+		return
 	end
+
+	BuildModePreview(ent, pos, ang, endpos)
 end
 
 local function BuildInspector()
@@ -1358,6 +1361,8 @@ local HELP = {
 			{ "END", "#beatrun.buildmode.hint.drop" },
 			{ "T", "#beatrun.buildmode.hint.highlight" },
 			{ "DEL", "#beatrun.buildmode.hint.delete" },
+			{ "SHIFT+H", "#beatrun.buildmode.action.hide" },
+			{ "SHIFT+L", "#beatrun.buildmode.hint.lock" },
 			{ "I", "#beatrun.buildmode.hint.toggleai" }
 		}
 	},
@@ -1431,7 +1436,10 @@ function BuildModeOpenMenu(ent, x, y)
 		if ent:IsNPC() then Add("#beatrun.buildmode.hint.toggleai", "I", buildmodeinputs[KEY_I]) end
 
 		Add("#beatrun.buildmode.action.delete", "DEL", buildmodeinputs[KEY_DELETE])
+		Add("#beatrun.buildmode.action.hide", "SHIFT+H", function() BuildModeForSelected(BuildModeSetHidden) end)
 	end
+
+	Add("#beatrun.buildmode.action.lock", "SHIFT+L", function() BuildModeForSelected(BuildModeSetLocked) end)
 
 	UI.StyleMenu(menu, "BeatrunEditor")
 
@@ -1618,6 +1626,9 @@ local function SelectObject(object, focus)
 	end
 end
 
+local ROW_ICONS = {}
+for _, name in ipairs({ "show", "hide", "lock", "unlock" }) do ROW_ICONS[name] = Material("vgui/editor/icons/" .. name .. ".png") end
+
 local function BuildObjectList()
 	local panel = Root()
 	panel:SetWide(S(270))
@@ -1646,6 +1657,12 @@ local function BuildObjectList()
 		end)
 	end
 
+	local showall = UI.MakeButton(panel, L("beatrun.buildmode.action.showall"), "secondary", "BeatrunEditor")
+	showall:Dock(BOTTOM)
+	showall:DockMargin(0, S(6), S(6), 0)
+	showall:SetVisible(false)
+	showall.DoClick = BuildModeShowAll
+
 	local scroll = UI.MakeScroll(panel)
 	local rows = {}
 	local rowH = S(24)
@@ -1658,9 +1675,34 @@ local function BuildObjectList()
 	local function HoveredRow()
 		if not list:IsHovered() then return end
 
-		local _, cy = list:CursorPos()
+		local cx, cy = list:CursorPos()
+		local row = rows[math.floor(cy / rowH) + 1]
+		local ent = row and row.object and (row.object.spawn and playerstart or Entity(row.object.index))
+		local column = cx > list:GetWide() - rowH and "lock" or cx > list:GetWide() - rowH * 2 and "hide"
 
-		return rows[math.floor(cy / rowH) + 1]
+		-- The spawn can't be hidden, and a far entity isn't on the client yet
+		if not IsValid(ent) or column == "hide" and ent == playerstart then column = nil end
+
+		return row, column, ent
+	end
+
+	list.tip = function()
+		local _, column, ent = HoveredRow()
+
+		if column == "lock" then return L(BuildModeLocked[ent] and "beatrun.buildmode.action.unlock" or "beatrun.buildmode.action.lock") end
+		if column == "hide" then return L(BuildModeHidden[ent] and "beatrun.buildmode.action.show" or "beatrun.buildmode.action.hide") end
+	end
+
+	-- Pixel icons are sharp only at their own size or a multiple of it
+	local iconsize = rowH > ICON_SIZE and rowH - rowH % ICON_SIZE or rowH
+
+	local function DrawRowIcon(name, x, top, active)
+		local theme = CurrentTheme()
+		local offset = math.floor((rowH - iconsize) / 2)
+
+		surface.SetDrawColor(active and theme.accent or theme.text.muted)
+		surface.SetMaterial(ROW_ICONS[name])
+		surface.DrawTexturedRect(x + offset, top + offset, iconsize, iconsize)
 	end
 
 	list.Paint = function(self, w)
@@ -1686,16 +1728,29 @@ local function BuildObjectList()
 					surface.DrawRect(0, top, w, rowH)
 				end
 
-				draw.SimpleText(row.name, "BeatrunEditor", S(20), top + rowH / 2, selected and theme.accent or theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+				local hidden, locked = BuildModeHidden[ent], BuildModeLocked[ent]
+				local color = selected and theme.accent or hidden and theme.text.muted or theme.text.primary
 
-				if owner then draw.SimpleText(owner, "BeatrunEditor", w - S(8), top + rowH / 2, theme.text.muted, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER) end
+				draw.SimpleText(row.name, "BeatrunEditor", S(20), top + rowH / 2, color, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+				if IsValid(ent) then
+					if (hidden or row == hovered) and ent ~= playerstart then DrawRowIcon(hidden and "hide" or "show", w - rowH * 2, top, hidden) end
+					if locked or row == hovered then DrawRowIcon(locked and "lock" or "unlock", w - rowH, top, locked) end
+				end
+
+				if owner then draw.SimpleText(owner, "BeatrunEditor", w - rowH * 2 - S(8), top + rowH / 2, theme.text.muted, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER) end
 			end
 		end
 	end
 
 	list.OnMousePressed = function(self, code)
-		local row = code == MOUSE_LEFT and HoveredRow()
+		if code ~= MOUSE_LEFT then return end
+
+		local row, column, ent = HoveredRow()
 		if not row then return end
+
+		if column == "lock" then return BuildModeSetLocked(ent, not BuildModeLocked[ent]) end
+		if column == "hide" then return BuildModeSetHidden(ent, not BuildModeHidden[ent]) end
 
 		if row.header then
 			objectList.collapsed[row.key] = not objectList.collapsed[row.key]
@@ -1747,6 +1802,12 @@ local function BuildObjectList()
 
 	panel.Think = function(self)
 		local selected = next(buildmode_selected)
+		local changed = next(BuildModeHidden) ~= nil or next(BuildModeLocked) ~= nil
+
+		if changed ~= showall:IsVisible() then
+			showall:SetVisible(changed)
+			self:InvalidateLayout()
+		end
 
 		if selected ~= lastselected then
 			lastselected = selected

@@ -138,17 +138,10 @@ local function HandleValue(gizmo)
 	return PlaneUnderCursor(gizmo.pivot, gizmo.axes[gizmo.axis])
 end
 
-local function ClearPreview(ent)
-	if not IsValid(ent) then return end
-
-	ent:SetRenderOrigin(nil)
-	ent:SetRenderAngles(nil)
-end
-
 -- Without the delay entities jump back until the server moves them
 function BuildModeClearPreview(list)
 	timer.Simple(0.2 + LocalPlayer():Ping() / 1000, function()
-		for ent, _ in pairs(list) do ClearPreview(ent) end
+		for ent, _ in pairs(list) do BuildModeStopPreview(ent) end
 	end)
 end
 
@@ -159,7 +152,7 @@ end
 function BuildModeGizmoCancel()
 	if not active then return end
 
-	for ent, _ in pairs(active.ents) do ClearPreview(ent) end
+	for ent, _ in pairs(active.ents) do BuildModeStopPreview(ent) end
 
 	active = nil
 end
@@ -298,7 +291,7 @@ local function ApplyTransform(ents, change)
 			BuildModeSetSpawn(pos, ang.y)
 		end
 
-		ClearPreview(playerstart)
+		BuildModeStopPreview(playerstart)
 	end
 
 	if table.IsEmpty(ents) then return end
@@ -450,16 +443,6 @@ local function DrawGizmo(pivot, axes, size, handle)
 	end
 end
 
--- Only one end moves, so there is no box to move with it
-local function DrawPartPreview(ent)
-	local from, to = ent:GetPos(), ent:GetEndPos()
-
-	if active.part == PART_START then from = from + active.delta else to = to + active.delta end
-
-	render.SetColorMaterialIgnoreZ()
-	render.DrawBeam(from, to, 5, 0, 1, color_hovered)
-end
-
 function BuildModeGizmo(depth, skybox, skybox3d)
 	if depth or skybox or skybox3d then return end
 
@@ -469,13 +452,18 @@ function BuildModeGizmo(depth, skybox, skybox3d)
 		for ent, pose in pairs(active.ents) do
 			if not IsValid(ent) then
 				active.ents[ent] = nil
-			elseif active.part ~= PART_ALL then
-				DrawPartPreview(ent)
 			else
 				local pos, ang = BuildModeTransform(pose.pos, pose.ang, active.pivot, RotationAxis(), active.deg, active.delta)
 
-				ent:SetRenderOrigin(pos)
-				ent:SetRenderAngles(ang)
+				local endpos = ent.GetEndPos and ent:GetEndPos()
+
+				if active.part == PART_END then pos = pose.pos end
+
+				if endpos and active.part ~= PART_START then
+					endpos = BuildModeTransform(endpos, pose.ang, active.pivot, RotationAxis(), active.deg, active.delta)
+				end
+
+				BuildModePreview(ent, pos, ang, endpos, active.copy)
 			end
 		end
 

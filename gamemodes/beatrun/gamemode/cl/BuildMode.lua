@@ -30,8 +30,12 @@ function BuildModeGetCamera()
 	return campos, CursorVector(), camang
 end
 
+local function TraceFilter(ent)
+	return ent ~= LocalPlayer() and not BuildModeHidden[ent]
+end
+
 local function CursorTrace()
-	return util.QuickTrace(campos, CursorVector() * 100000, LocalPlayer())
+	return util.QuickTrace(campos, CursorVector() * 100000, TraceFilter)
 end
 
 local pickpad = Vector(8, 8, 8)
@@ -46,16 +50,16 @@ local function PickEntity(silent)
 	local tr = util.TraceLine({
 		start = campos,
 		endpos = campos + dir,
-		filter = function(ent) return ent ~= LocalPlayer() and not buildmode_ents[ent:GetClass()] end
+		filter = function(ent) return TraceFilter(ent) and not buildmode_ents[ent:GetClass()] end
 	})
 
 	local picked, closest = nil, tr.Fraction
 
-	if IsValid(tr.Entity) and (tr.Entity:GetClass() == "prop_physics" or BuildModeEntitySpawnable(tr.Entity)) then picked = tr.Entity end
+	if IsValid(tr.Entity) and (tr.Entity:GetClass() == "prop_physics" or BuildModeEntitySpawnable(tr.Entity)) and not BuildModeLocked[tr.Entity] then picked = tr.Entity end
 
 	for class, _ in pairs(buildmode_ents) do
 		for _, ent in ipairs(ents.FindByClass(class)) do
-			if ent:IsDormant() or ent:GetNW2Bool("BRProtected") then continue end
+			if ent:IsDormant() or ent:GetNW2Bool("BRProtected") or BuildModeHidden[ent] or BuildModeLocked[ent] then continue end
 
 			local mins, maxs = ent:GetCollisionBounds()
 			if class == "tt_cp" then mins, maxs = cpmins, cpmaxs end
@@ -67,7 +71,7 @@ local function PickEntity(silent)
 	end
 
 	local _, _, fraction = util.IntersectRayWithOBB(campos, dir, Course_StartPos, angle_zero, spawnmins, spawnmaxs)
-	if fraction and fraction > 0 and fraction < closest then picked, closest = playerstart, fraction end
+	if fraction and fraction > 0 and fraction < closest and not BuildModeLocked[playerstart] then picked, closest = playerstart, fraction end
 
 	local owner = picked and BuildModeTakenBy(picked)
 	if not owner then return picked, campos + dir * closest end
@@ -77,8 +81,6 @@ end
 
 PlaceStartPos = nil
 PlaceEndPos = nil
-local PlaceMaxs = Vector()
-local PlaceMins = Vector()
 PlaceAxisLock = 0
 
 entplacefunc_cl = {
@@ -103,7 +105,6 @@ entplacefunc_cl = {
 		if not PlaceStartPos then
 			PlaceAxisLock = 3
 			PlaceStartPos = Vector(BuildModePos)
-			PlaceMins, PlaceMaxs = GhostModel:GetRenderBounds()
 
 			return true
 		end
@@ -131,7 +132,6 @@ entplacefunc_cl = {
 		if not PlaceStartPos then
 			PlaceAxisLock = 0
 			PlaceStartPos = Vector(BuildModePos)
-			PlaceMins, PlaceMaxs = GhostModel:GetRenderBounds()
 
 			return true
 		end
@@ -160,7 +160,6 @@ entplacefunc_cl = {
 		if not PlaceStartPos then
 			PlaceAxisLock = -3
 			PlaceStartPos = Vector(BuildModePos)
-			PlaceMins, PlaceMaxs = GhostModel:GetRenderBounds()
 
 			return true
 		end
@@ -186,9 +185,8 @@ entplacefunc_cl = {
 	end,
 	br_balance = function()
 		if not PlaceStartPos then
-			PlaceAxisLock = 1
+			PlaceAxisLock = 0
 			PlaceStartPos = Vector(BuildModePos)
-			PlaceMins, PlaceMaxs = GhostModel:GetRenderBounds()
 
 			return true
 		end
@@ -199,7 +197,7 @@ entplacefunc_cl = {
 			net.WriteFloat(PlaceStartPos.x)
 			net.WriteFloat(PlaceStartPos.y)
 			net.WriteFloat(PlaceStartPos.z)
-			net.WriteAngle(BuildModeAngle)
+			net.WriteAngle(BuildModeBalanceAngle(PlaceStartPos, BuildModePos))
 			net.WriteVector(BuildModePos)
 		net.SendToServer()
 
@@ -370,7 +368,6 @@ function BuildModeGhost()
 
 	BuildModeCreateGhost()
 
-	local ply = LocalPlayer()
 	local eyepos = campos
 	local eyeang = camang
 	local mins, maxs = GhostModel:GetRenderBounds()
@@ -387,7 +384,7 @@ function BuildModeGhost()
 
 			trace.start = eyepos
 			trace.endpos = eyepos + aimvector * 100000
-			trace.filter = ply
+			trace.filter = TraceFilter
 			trace.output = tracer
 
 			util.TraceLine(trace)
@@ -402,7 +399,7 @@ function BuildModeGhost()
 
 	trace.start = eyepos
 	trace.endpos = eyepos + aimvector * (not PlaceStartPos and placedistance or PlaceStartPos:Distance(campos))
-	trace.filter = ply
+	trace.filter = TraceFilter
 	trace.output = tracer
 
 	util.TraceLine(trace)
@@ -456,13 +453,21 @@ function BuildModeGhost()
 
 	GhostModel:SetPos(BuildModePos)
 	GhostModel:SetAngles(BuildModeAngle)
-	GhostModel:DrawModel()
 
-	render.DrawWireframeBox(BuildModePos, BuildModeAngle, mins, maxs, color_white, true)
+	if buildmode_ents[BuildModeIndex] then
+		-- A checkpoint is placed right under the cursor
+		local placepos = BuildModeIndex == "tt_cp" and CursorTrace().HitPos or BuildModePos
+
+		BuildModeDrawPlaced(BuildModeIndex, placepos, BuildModeAngle, PlaceStartPos)
+
+		if BuildModeIndex ~= "tt_cp" and entplacefunc_cl[BuildModeIndex] then render.DrawWireframeBox(BuildModePos, angle_zero, ziplinemins, ziplinemaxs, color_white, true) end
+	else
+		GhostModel:DrawModel()
+
+		render.DrawWireframeBox(BuildModePos, BuildModeAngle, mins, maxs, color_white, true)
+	end
 
 	if PlaceStartPos then
-		render.DrawWireframeBox(PlaceStartPos, BuildModeAngle, PlaceMins, PlaceMaxs, BEATRUN_ACCENT, true)
-
 		render.SetColorMaterial()
 		render.DrawBeam(PlaceStartPos, BuildModePos, 2, 0, 1, BEATRUN_ACCENT)
 	end
@@ -495,6 +500,9 @@ function BuildModeSetSpawn(pos, ang)
 end
 
 function BuildModePlayerStart()
+	-- Drawn by the preview while it's being moved
+	if playerstart:GetRenderOrigin() then return end
+
 	playerstartang.y = Course_StartAng
 
 	playerstart:SetPos(Course_StartPos)
@@ -639,6 +647,10 @@ net.Receive("BuildMode_Sync", function()
 	Course_Speed = speed
 end)
 
+local function CanSelect(ent)
+	return IsValid(ent) and not ent:GetNW2Bool("BRProtected") and not BuildModeHidden[ent] and not BuildModeLocked[ent] and not BuildModeTakenBy(ent)
+end
+
 -- Carries the selection with the cursor
 local function StartGrab()
 	if BuildModeIndex ~= 0 or dragging then return end
@@ -704,7 +716,7 @@ buildmodeinputs = {
 		if camcontrol or dragging or not input.IsKeyDown(KEY_LCONTROL) then return end
 
 		for _, ent in ipairs(buildmode_placed) do
-			if IsValid(ent) and not ent:GetNW2Bool("BRProtected") and not BuildModeTakenBy(ent) then buildmode_selected[ent] = true end
+			if CanSelect(ent) then buildmode_selected[ent] = true end
 		end
 	end,
 	[KEY_END] = function()
@@ -888,7 +900,11 @@ buildmodeinputs = {
 		if input.IsKeyDown(KEY_LCONTROL) and not camcontrol then BuildModeToggleUI() end
 	end,
 	[KEY_L] = function()
-		BuildModeToggleList()
+		if input.IsKeyDown(KEY_LSHIFT) and not camcontrol then
+			if not dragging then BuildModeForSelected(BuildModeSetLocked) end
+		else
+			BuildModeToggleList()
+		end
 	end,
 	[KEY_Z] = function()
 		if not input.IsKeyDown(KEY_LCONTROL) and not input.IsKeyDown(KEY_RCONTROL) then return end
@@ -903,7 +919,11 @@ buildmodeinputs = {
 		net.SendToServer()
 	end,
 	[KEY_H] = function()
-		if BuildModeToggleHelp then BuildModeToggleHelp() end
+		if input.IsKeyDown(KEY_LSHIFT) and not camcontrol then
+			if not dragging then BuildModeForSelected(BuildModeSetHidden) end
+		else
+			BuildModeToggleHelp()
+		end
 	end,
 	[KEY_I] = function()
 		local npcs = {}
@@ -1076,8 +1096,7 @@ buildmodeinputsmouse = {
 		if dragging and table.Count(buildmode_selected) > 0 then
 			for k, _ in pairs(buildmode_selected) do
 				if IsValid(k) then
-					k:SetRenderOrigin(nil)
-					k:SetRenderAngles(nil)
+					BuildModeStopPreview(k)
 				end
 
 				buildmode_selected[k] = nil
@@ -1273,7 +1292,7 @@ function BuildModeDrag()
 
 		cam.Start3D()
 			for _, v in ipairs(buildmode_placed) do
-				if IsValid(v) and not v:GetNW2Bool("BRProtected") and not BuildModeTakenBy(v) then
+				if CanSelect(v) then
 					local pos = v:GetRenderOrigin() or v:GetPos()
 					local w2s = pos:ToScreen()
 					local xcheck = flipx and x < w2s.x and w2s.x < w + x or not flipx and x < w2s.x and w2s.x < mousex
@@ -1331,8 +1350,7 @@ function BuildModeSelect()
 
 				offset = offset + BuildModeRotatedCenter(bmins, bmaxs, k.dragorigang) - BuildModeRotatedCenter(bmins, bmaxs, newang)
 
-				k:SetRenderOrigin(offset)
-				k:SetRenderAngles(newang)
+				BuildModePreview(k, offset, newang, k.GetEndPos and k:GetEndPos() + offset - k.dragorigpos)
 			end
 
 			local mins, maxs = k:GetRenderBounds()
@@ -1385,13 +1403,13 @@ function BuildModeHUDPaint()
 
 	-- Not Checkpoints: it doesn't know about the ones placed by other builders
 	for _, v in ipairs(ents.FindByClass("tt_cp")) do
-		BuildModeDrawWorldTag(v:GetPos(), language.GetPhrase("beatrun.buildmode.checkpoint"):format(v:GetCPNum()), BEATRUN_ACCENT)
+		if not BuildModeHidden[v] then BuildModeDrawWorldTag(v:GetPos(), language.GetPhrase("beatrun.buildmode.checkpoint"):format(v:GetCPNum()), BEATRUN_ACCENT) end
 	end
 
 	BuildModeDrawWorldTag(Course_StartPos, language.GetPhrase("beatrun.buildmode.spawn"), color_white)
 
 	for _, v in ipairs(buildmode_placed) do
-		if IsValid(v) and v:IsNPC() and BuildModeEntitySpawnable(v) then
+		if IsValid(v) and v:IsNPC() and not BuildModeHidden[v] and BuildModeEntitySpawnable(v) then
 			local noai = v:GetNW2Bool("BRNoAI")
 			local pos = v:GetPos()
 			pos.z = pos.z + v:OBBMaxs().z + 8
