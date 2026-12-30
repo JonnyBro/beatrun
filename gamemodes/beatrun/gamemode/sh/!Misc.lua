@@ -79,7 +79,7 @@ if ulx and ulx.noclip then
 				if Course_Name ~= "" and ply:GetNW2Int("CPNum", 1) ~= -1 then
 					ply:SetNW2Int("CPNum", -1)
 
-					ULib.tsayError(ply, "Noclip Detected! Respawn to restart the course")
+					BeatrunNotify(ply, "#beatrun.misc.noclipdetected", NOTIFY_ERROR, 4)
 				end
 			end
 		end
