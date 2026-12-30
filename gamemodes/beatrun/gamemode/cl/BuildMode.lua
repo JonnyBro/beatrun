@@ -1410,7 +1410,7 @@ function BuildModeHUDPaint()
 
 	-- Not Checkpoints: it doesn't know about the ones placed by other builders
 	for _, v in ipairs(ents.FindByClass("tt_cp")) do
-		if not BuildModeHidden[v] then BuildModeDrawWorldTag(v:GetPos(), language.GetPhrase("beatrun.buildmode.checkpoint"):format(v:GetCPNum()), BEATRUN_ACCENT) end
+		if not BuildModeHidden[v] then BuildModeDrawWorldTag(v:GetPos(), language.GetPhrase("beatrun.buildmode.checkpoint"):format(v:GetCPNum()) .. BuildModeSplitText(v), BEATRUN_ACCENT) end
 	end
 
 	BuildModeDrawWorldTag(Course_StartPos, language.GetPhrase("beatrun.buildmode.spawn"), color_white)

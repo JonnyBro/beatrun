@@ -74,6 +74,7 @@ if CLIENT then
 		end
 
 		table.insert(cptimes, timetaken)
+		hook.Run("BeatrunCheckpoint", CheckpointNumber, timetaken, CurTime() - Course_StartTime)
 
 		lastcptime = CurTime()
 		CheckpointNumber = net.ReadUInt(10)
@@ -110,6 +111,7 @@ if CLIENT then
 		local timestr = totaltime - pbtotal
 
 		table.insert(cptimes, timetaken)
+		hook.Run("BeatrunCheckpoint", CheckpointNumber, timetaken, totaltime)
 
 		-- The course may differ from the saved one, so nothing is recorded
 		if LocalPlayer().BuildModePlaying then
