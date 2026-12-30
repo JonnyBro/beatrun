@@ -4,6 +4,7 @@ if SERVER then
 	function Beatrun_StartDeathmatch()
 		if GetGlobalBool("GM_DEATHMATCH") then return end
 		if Course_Name ~= "" then return end
+		if player.GetCount() < 2 then return end
 
 		SetGlobalBool("GM_DEATHMATCH", true)
 

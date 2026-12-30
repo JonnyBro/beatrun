@@ -31,7 +31,6 @@ BeatrunGamemodes = {
 		desc = "#beatrun.gamemodes.infection.desc",
 		start = "Beatrun_StartInfection",
 		stop = "Beatrun_StopInfection",
-		minplayers = 2,
 		votealias = "infect",
 		blocknoclip = true
 	},
@@ -42,8 +41,7 @@ BeatrunGamemodes = {
 		label = "#beatrun.toolsmenu.gamemodes.eventmode",
 		desc = "#beatrun.gamemodes.eventmode.desc",
 		start = "Beatrun_StartEventmode",
-		stop = "Beatrun_StopEventmode",
-		minplayers = 2
+		stop = "Beatrun_StopEventmode"
 	}
 }
 

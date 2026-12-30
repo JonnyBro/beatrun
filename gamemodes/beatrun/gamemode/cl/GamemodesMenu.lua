@@ -14,7 +14,7 @@ local function BlockReason(mode, running, isAdmin)
 	-- A successful vote stops the current gamemode by itself, but not the event mode
 	if running and (isAdmin or not running.votealias) then return L("beatrun.toolsmenu.gamemodes.error") end
 	if Course_Name ~= "" then return L("beatrun.gamemodes.stopcourse") end
-	if player.GetCount() < (mode.minplayers or 1) then return L("beatrun.gamemodes.minplayers"):format(mode.minplayers) end
+	if player.GetCount() < 2 then return L("beatrun.gamemodes.minplayers"):format(2) end
 end
 
 local function AddCard(body, mode, close)
