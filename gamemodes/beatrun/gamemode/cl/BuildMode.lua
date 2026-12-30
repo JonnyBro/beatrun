@@ -648,7 +648,7 @@ net.Receive("BuildMode_Sync", function()
 	Course_Speed = speed
 end)
 
-local function CanSelect(ent)
+function BuildModeCanSelect(ent)
 	return IsValid(ent) and not ent:GetNW2Bool("BRProtected") and not BuildModeHidden[ent] and not BuildModeLocked[ent] and not BuildModeTakenBy(ent)
 end
 
@@ -717,7 +717,7 @@ buildmodeinputs = {
 		if camcontrol or dragging or not input.IsKeyDown(KEY_LCONTROL) then return end
 
 		for _, ent in ipairs(buildmode_placed) do
-			if CanSelect(ent) then buildmode_selected[ent] = true end
+			if BuildModeCanSelect(ent) then buildmode_selected[ent] = true end
 		end
 	end,
 	[KEY_END] = function()
@@ -1293,7 +1293,7 @@ function BuildModeDrag()
 
 		cam.Start3D()
 			for _, v in ipairs(buildmode_placed) do
-				if CanSelect(v) then
+				if BuildModeCanSelect(v) then
 					local pos = v:GetRenderOrigin() or v:GetPos()
 					local w2s = pos:ToScreen()
 					local xcheck = flipx and x < w2s.x and w2s.x < w + x or not flipx and x < w2s.x and w2s.x < mousex
@@ -1523,8 +1523,17 @@ function BuildModeCommand(ply, ucmd)
 		return
 	end
 
-	if BeatrunUI.IsCursorOverUI() then return end
 	if keytime == CurTime() then return end
+
+	if BeatrunUI.IsCursorOverUI() then
+		-- The cursor is over the object list after selecting there
+		if input.WasKeyPressed(KEY_DELETE) and not IsCoursesMenuOpen() then buildmodeinputs[KEY_DELETE]() end
+		if input.WasKeyPressed(KEY_A) and input.IsKeyDown(KEY_LCONTROL) then BuildModeSelectListed() end
+
+		keytime = CurTime()
+
+		return
+	end
 
 	for keybind, func in pairs(buildmodeinputs) do
 		if input.WasKeyPressed(keybind) and not IsCoursesMenuOpen() then

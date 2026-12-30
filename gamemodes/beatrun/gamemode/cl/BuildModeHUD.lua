@@ -1526,7 +1526,7 @@ end
 
 local objectList = { query = "", version = "", objects = {}, collapsed = {} }
 local objectListHolder = {}
-local objectPanel, pendingObject
+local objectPanel, pendingObject, pendingAdd
 
 local function RequestObjects()
 	net.Start("BuildMode_ObjectList")
@@ -1602,7 +1602,7 @@ net.Receive("BuildMode_ObjectList", function()
 	if IsValid(objectPanel) then objectPanel:Rebuild() end
 end)
 
-local function SelectObject(object, focus)
+local function SelectObject(object, focus, add)
 	local campos, _, camang = BuildModeGetCamera()
 
 	local ent = object.spawn and playerstart or Entity(object.index)
@@ -1612,12 +1612,13 @@ local function SelectObject(object, focus)
 	-- A far entity isn't on the client until the camera gets there
 	if not IsValid(ent) then
 		pendingObject = object
+		pendingAdd = add
 		focus = true
 	else
 		local owner = BuildModeTakenBy(ent)
 		if owner then return BuildModeNotifyTaken(owner) end
 
-		if not input.IsKeyDown(KEY_LSHIFT) then table.Empty(buildmode_selected) end
+		if not add then table.Empty(buildmode_selected) end
 
 		buildmode_selected[ent] = true
 	end
@@ -1671,7 +1672,7 @@ local function BuildObjectList()
 	local scroll = UI.MakeScroll(panel)
 	local rows = {}
 	local rowH = S(24)
-	local lastrow, lastclick, lastselected
+	local lastrow, lastclick, lastselected, anchor
 
 	-- One panel for all rows: a course can have thousands of objects
 	local list = scroll:Add("DPanel")
@@ -1748,6 +1749,31 @@ local function BuildObjectList()
 		end
 	end
 
+	-- Locked and hidden objects are only selected by a direct click
+	local function SelectListed(object)
+		local ent = Entity(object.index)
+
+		if not object.spawn and BuildModeCanSelect(ent) then buildmode_selected[ent] = true end
+	end
+
+	local function SelectRange(from, to, add)
+		if BuildModeIndex ~= 0 then SelectItem(0) end
+		if not add then table.Empty(buildmode_selected) end
+
+		local first, last
+
+		for i, row in ipairs(rows) do
+			if row == to or row.object and row.object.index == from then
+				first = first or i
+				last = i
+			end
+		end
+
+		for i = first or 1, last or 0 do
+			if rows[i].object then SelectListed(rows[i].object) end
+		end
+	end
+
 	list.OnMousePressed = function(self, code)
 		if code ~= MOUSE_LEFT then return end
 
@@ -1764,9 +1790,37 @@ local function BuildObjectList()
 			return
 		end
 
-		SelectObject(row.object, row == lastrow and SysTime() - lastclick < 0.3)
+		local ctrl = input.IsKeyDown(KEY_LCONTROL)
+
+		if input.IsKeyDown(KEY_LSHIFT) and anchor then
+			SelectRange(anchor, row, ctrl)
+		else
+			if ctrl and IsValid(ent) and buildmode_selected[ent] then
+				buildmode_selected[ent] = nil
+			else
+				SelectObject(row.object, not ctrl and row == lastrow and SysTime() - lastclick < 0.3, ctrl)
+			end
+
+			anchor = row.object.index
+		end
 
 		lastrow, lastclick = row, SysTime()
+
+		-- The list shouldn't jump after a click in it
+		lastselected = next(buildmode_selected)
+	end
+
+	-- Everything that matches the search, collapsed groups too
+	panel.SelectAll = function()
+		if BuildModeIndex ~= 0 then SelectItem(0) end
+
+		table.Empty(buildmode_selected)
+
+		for _, row in ipairs(rows) do
+			for _, item in ipairs(row.items or {}) do SelectListed(item.object) end
+		end
+
+		lastselected = next(buildmode_selected)
 	end
 
 	panel.Rebuild = function()
@@ -1832,7 +1886,7 @@ local function BuildObjectList()
 			local object = pendingObject
 			pendingObject = nil
 
-			SelectObject(object)
+			SelectObject(object, false, pendingAdd)
 		end
 	end
 
@@ -1842,6 +1896,10 @@ local function BuildObjectList()
 	panel:Rebuild()
 
 	return panel
+end
+
+function BuildModeSelectListed()
+	if IsValid(objectPanel) and (objectPanel:IsHovered() or objectPanel:IsChildHovered()) then objectPanel:SelectAll() end
 end
 
 function BuildModeToggleList()
