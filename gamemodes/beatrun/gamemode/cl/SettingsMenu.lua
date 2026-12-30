@@ -86,10 +86,25 @@ local PAGES = {
 			{ type = "check", convar = "Beatrun_Wind", label = "#beatrun.toolsmenu.gameplay.wind", desc = "#beatrun.toolsmenu.gameplay.winddesc" },
 			{ type = "check", convar = "Beatrun_FaithVO", label = "#beatrun.toolsmenu.gameplay.faithvo", desc = "#beatrun.toolsmenu.gameplay.faithvodesc" },
 			{ type = "check", convar = "Beatrun_DeathBlackScreen", label = "#beatrun.toolsmenu.gameplay.deathblackscreen", desc = "#beatrun.toolsmenu.gameplay.deathblackscreendesc" },
+			{ type = "check", convar = "Beatrun_StopDeathSound", label = "#beatrun.toolsmenu.gameplay.stopdeathsound", desc = "#beatrun.toolsmenu.gameplay.stopdeathsounddesc" },
+			{ type = "check", convar = "Beatrun_WallBrace", label = "#beatrun.toolsmenu.gameplay.wallbrace", desc = "#beatrun.toolsmenu.gameplay.wallbracedesc" },
+			{ type = "check", convar = "Beatrun_HandIK", label = "#beatrun.toolsmenu.gameplay.handik", desc = "#beatrun.toolsmenu.gameplay.handikdesc" },
+			{ type = "check", convar = "Beatrun_FootIK", label = "#beatrun.toolsmenu.gameplay.footik", desc = "#beatrun.toolsmenu.gameplay.footikdesc" },
 			{ type = "title", label = "#beatrun.toolsmenu.extra.name" },
 			{ type = "help", label = "#beatrun.toolsmenu.extra.desc" },
 			{ type = "check", convar = "Beatrun_HUDStats", label = "#beatrun.toolsmenu.extra.stats", desc = "#beatrun.toolsmenu.extra.statsdesc" },
 			{ type = "check", convar = "Beatrun_HUDVerification", label = "#beatrun.toolsmenu.extra.speedrunsverif", desc = "#beatrun.toolsmenu.extra.speedrunsverifdesc" }
+		}
+	},
+	{
+		key = "courses",
+		label = "#beatrun.toolsmenu.courses.name",
+		items = {
+			{ type = "check", convar = "Beatrun_CourseGhost", label = "#beatrun.toolsmenu.courses.raceyourghost", desc = "#beatrun.toolsmenu.courses.raceyourghostdesc" },
+			{ type = "slider", convar = "Beatrun_CourseGhostTransparency", label = "#beatrun.toolsmenu.courses.ghosttransparency", desc = "#beatrun.toolsmenu.courses.ghosttransparencydesc", min = 0, max = 100 },
+			{ type = "check", convar = "Beatrun_FastStart", label = "#beatrun.toolsmenu.courses.faststart", desc = "#beatrun.toolsmenu.courses.faststartdesc" },
+			{ type = "check", convar = "Beatrun_CPSave", label = "#beatrun.toolsmenu.courses.checkpointsave", desc = "#beatrun.toolsmenu.courses.checkpointsavedesc" },
+			{ type = "check", convar = "Beatrun_SubmitRecords", label = "#beatrun.coursesmenu.settings.submitrecords", desc = "#beatrun.coursesmenu.settings.submitrecordsdesc" }
 		}
 	},
 	{
