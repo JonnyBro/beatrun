@@ -51,7 +51,7 @@ function Course_Stop(len, ply)
 	Course_Speed = 0
 
 	for _, plr in ipairs(player.GetAll()) do
-		if plr.BuildMode then BuildMode_Toggle(plr) end
+		BuildMode_Exit(plr)
 
 		plr.BuildModeUndo = nil
 		plr.BuildModeRedo = nil
@@ -947,14 +947,33 @@ function BuildMode_Toggle(ply, play, edit)
 	UpdateHeld()
 end
 
+-- Unlike BuildMode_Toggle, it doesn't go back to the editor from a playtest
+function BuildMode_Exit(ply)
+	if ply.BuildMode then return BuildMode_Toggle(ply) end
+	if not ply.BuildModePlaying then return end
+
+	BuildModeAutosave({ ply })
+
+	ply.BuildModePlaying = nil
+	ply:SetNW2Int("CPNum", -1)
+
+	net.Start("BuildMode")
+		net.WriteBool(false)
+		net.WriteBool(false)
+		net.WriteBool(false)
+	net.Send(ply)
+end
+
 function BuildMode_SetPerm(ply, allowed)
 	local changed = ply:GetNW2Bool("BRCanBuild") ~= allowed
+
+	-- Before the access is gone, the last autosave needs it
+	if not allowed and not ply:IsSuperAdmin() then BuildMode_Exit(ply) end
 
 	ply.BuildModePerm = allowed
 	ply:SetNW2Bool("BRCanBuild", allowed)
 
 	if ply:IsSuperAdmin() then return end
-	if not allowed and ply.BuildMode then BuildMode_Toggle(ply) end
 
 	if changed then
 		BeatrunNotify(ply, "#beatrun.buildmode.invite." .. (allowed and "granted" or "revoked"), NOTIFY_HINT, 8)
@@ -1307,9 +1326,7 @@ function Beatrun_ReadCourse(data, id)
 
 	-- The course starts for everyone
 	for _, ply in ipairs(player.GetAll()) do
-		if ply.BuildMode then BuildMode_Toggle(ply) end
-
-		ply.BuildModePlaying = nil
+		BuildMode_Exit(ply)
 	end
 
 	game.CleanUpMap()
