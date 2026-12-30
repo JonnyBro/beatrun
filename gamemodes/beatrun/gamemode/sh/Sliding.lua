@@ -36,22 +36,6 @@ slide_sounds[0] = slide_sounds[MAT_CONCRETE]
 slideloop_sounds[MAT_DIRT] = slideloop_sounds[MAT_SAND]
 slideloop_sounds[MAT_GRASS] = slideloop_sounds[MAT_SAND]
 
---[[
-local animtable = {
-	lockang = false,
-	allowmove = true,
-	followplayer = true,
-	ignorez = true,
-	BodyAnimSpeed = 1.1,
-	deleteonend = false,
-	BodyLimitX = 50,
-	AnimString = "meslidestart",
-	animmodelstring = "new_climbanim",
-	camjoint = "camerajoint",
-	usefullbody = 2
-}
-]]
-
 local blocked = false
 
 local function SlidingAnimThink()
