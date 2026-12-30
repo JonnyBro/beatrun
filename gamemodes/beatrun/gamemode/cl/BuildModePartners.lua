@@ -92,7 +92,15 @@ end)
 net.Receive("BuildMode_Placed", function()
 	local known = {}
 
-	for _, ent in ipairs(buildmode_placed) do known[ent] = true end
+	for i = #buildmode_placed, 1, -1 do
+		local ent = buildmode_placed[i]
+
+		if IsValid(ent) then
+			known[ent] = true
+		else
+			table.remove(buildmode_placed, i)
+		end
+	end
 
 	for _ = 1, net.ReadUInt(16) do
 		local ent = Entity(net.ReadUInt(16))
