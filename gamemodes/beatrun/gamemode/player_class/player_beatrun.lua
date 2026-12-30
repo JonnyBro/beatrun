@@ -290,6 +290,8 @@ function PLAYER:Spawn()
 		net.Send(ply)
 
 		ply.SpawnFreezeTime = CurTime() + 1.75 * faststartmult
+
+		BuildModeRestartSpawnables(ply)
 	end
 
 	ply:SetCustomCollisionCheck(true)

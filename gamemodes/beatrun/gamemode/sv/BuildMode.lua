@@ -88,15 +88,64 @@ local function SpawnBuildProp(model, pos, ang, hr)
 	return a
 end
 
+-- NPCs stay in place while everyone on the server is building
+local held = false
+
+local function SetMotion(ent, enabled)
+	for i = 0, ent:GetPhysicsObjectCount() - 1 do
+		local phys = ent:GetPhysicsObjectNum(i)
+
+		if IsValid(phys) then
+			phys:EnableMotion(enabled)
+			if enabled then phys:Wake() end
+		end
+	end
+end
+
+local function UpdateFreeze(ent)
+	-- Vehicles don't move until someone gets in
+	if not ent:IsNPC() then
+		if not ent:IsVehicle() or not IsValid(ent:GetDriver()) then SetMotion(ent, false) end
+
+		return
+	end
+
+	local frozen = held or ent:GetNW2Bool("BRNoAI")
+	local weapon = ent:GetActiveWeapon()
+
+	-- A killed NPC doesn't have it anymore
+	if IsValid(weapon) then ent.BRWeaponEntity = weapon end
+
+	-- ai_disabled would affect every NPC on the server
+	if frozen then
+		ent:AddEFlags(EFL_NO_THINK_FUNCTION)
+	else
+		ent:RemoveEFlags(EFL_NO_THINK_FUNCTION)
+	end
+
+	-- Manhacks, rollermines and turrets are moved by physics even without thinking
+	if ent:GetMoveType() == MOVETYPE_VPHYSICS then
+		SetMotion(ent, not frozen)
+	elseif frozen and not ent.BRMoveType then
+		ent.BRMoveType = ent:GetMoveType()
+		ent:SetMoveType(MOVETYPE_NONE)
+	elseif not frozen and ent.BRMoveType then
+		ent:SetMoveType(ent.BRMoveType)
+		ent.BRMoveType = nil
+	end
+end
+
+hook.Add("PlayerEnteredVehicle", "BuildModeUnfreeze", function(ply, vehicle)
+	local root = IsValid(vehicle:GetParent()) and vehicle:GetParent() or vehicle
+
+	-- Checkpoint copies are frozen too, but don't have an id
+	if BuildModeEntitySpawnable(root) or root == ply.CPVehicleCopy then SetMotion(root, true) end
+end)
+
 function BuildModeSetNPCAI(ent, enabled)
 	ent:SetNW2Bool("BRNoAI", not enabled)
 
-	-- No think function freezes the NPC in place, ai_disabled would affect every NPC on the server
-	if enabled then
-		ent:RemoveEFlags(EFL_NO_THINK_FUNCTION)
-	else
-		ent:AddEFlags(EFL_NO_THINK_FUNCTION)
-	end
+	UpdateFreeze(ent)
 end
 
 local function SetSpawnPose(ent, pos, ang)
@@ -171,6 +220,7 @@ local function SpawnSpawnable(id, pos, ang, weapon, noai)
 
 	ent:SetNW2String("BRSpawnable", id)
 	SetSpawnPose(ent, pos, ang)
+	UpdateFreeze(ent)
 
 	return ent
 end
@@ -452,6 +502,101 @@ local function SetEntityPose(ent, pos, ang, endpos)
 	if BuildModeEntitySpawnable(ent) then SetSpawnPose(ent, pos, ang) end
 end
 
+local killed = {}
+
+hook.Add("OnNPCKilled", "BuildModeKilled", function(npc)
+	if not BuildModeEntitySpawnable(npc) then return end
+
+	local snap = SnapshotEntity(npc)
+	snap.edits = npc.BuildModeEdits
+	snap.dropped = npc.BRWeaponEntity
+
+	table.insert(killed, snap)
+
+	-- The body can stay for a while, it's not a part of the course anymore
+	npc:SetNW2String("BRSpawnable", "")
+	editseq = editseq + 1
+end)
+
+hook.Add("PostCleanupMap", "BuildModeKilled", function() killed = {} end)
+
+local function RestoreKilled()
+	if #killed == 0 then return end
+
+	for _, snap in ipairs(killed) do
+		-- Unless a player has picked it up
+		if IsValid(snap.dropped) and not IsValid(snap.dropped:GetOwner()) then snap.dropped:Remove() end
+
+		local ent = RestoreEntity(snap)
+
+		if IsValid(ent) then
+			ent.BuildModeEdits = snap.edits
+
+			-- So undo still finds it
+			for _, ply in ipairs(player.GetAll()) do
+				ply.BuildModeRemap = ply.BuildModeRemap or {}
+				ply.BuildModeRemap[snap.source] = ent
+			end
+		end
+	end
+
+	killed = {}
+	editseq = editseq + 1
+end
+
+local function ReturnToSpawn()
+	for _, ent in ipairs(ents.GetAll()) do
+		if not BuildModeEntitySpawnable(ent) or ent:IsVehicle() and IsValid(ent:GetDriver()) then continue end
+
+		SetEntityPose(ent, ent:GetNW2Vector("BRSpawnPos", ent:GetPos()), ent:GetNW2Angle("BRSpawnAng", ent:GetAngles()))
+		ent:SetLocalVelocity(vector_origin)
+
+		if ent:IsNPC() then
+			ent:SetHealth(math.max(ent:GetMaxHealth(), ent:Health()))
+			ent:ClearEnemyMemory()
+			ent:ClearSchedule()
+		end
+
+		UpdateFreeze(ent)
+	end
+end
+
+local function UpdateHeld()
+	local building, playing = false, false
+
+	for _, ply in ipairs(player.GetAll()) do
+		if ply.BuildMode then building = true else playing = true end
+	end
+
+	if held == (building and not playing) then return end
+
+	held = not held
+
+	if held then return ReturnToSpawn() end
+
+	for _, ent in ipairs(ents.GetAll()) do
+		if BuildModeEntitySpawnable(ent) then UpdateFreeze(ent) end
+	end
+end
+
+-- Players also join and leave
+timer.Create("BuildModeHeld", 1, 0, UpdateHeld)
+
+-- A run from the start. The living ones are left alone if someone else is running too
+function BuildModeRestartSpawnables(ply)
+	timer.Simple(0, function()
+		if not IsValid(ply) or ply.BuildMode then return end
+
+		RestoreKilled()
+
+		for _, other in ipairs(player.GetAll()) do
+			if other ~= ply and not other.BuildMode then return end
+		end
+
+		ReturnToSpawn()
+	end)
+end
+
 -- get returns nil if the entity doesn't have the property
 local PROPERTIES = {
 	length = {
@@ -682,6 +827,7 @@ local function TagSpawnMenuEntity(ply, ent, id)
 
 	MoveToCamera(ply, ent)
 	SetSpawnPose(ent, ent:GetPos(), ent:GetAngles())
+	UpdateFreeze(ent)
 
 	PushUndo(ply, { kind = "create", ents = { ent } })
 end
@@ -730,6 +876,7 @@ function BuildMode_Toggle(ply, play, edit)
 
 	local wasplaying = ply.BuildModePlaying
 
+	if not ply.BuildMode then RestoreKilled() end
 	if ply.BuildMode and not play then BuildModeAutosave({ ply }) end
 	if not ply.BuildMode and not wasplaying then ply.BuildModeAutosaved = editseq end
 
@@ -756,6 +903,8 @@ function BuildMode_Toggle(ply, play, edit)
 	net.Send(ply)
 
 	if ply.BuildMode then JoinBuilders(ply) else LeaveBuilders(ply) end
+
+	UpdateHeld()
 end
 
 function BuildMode_SetPerm(ply, allowed)
@@ -1234,6 +1383,10 @@ function CourseData(name, speed)
 				end
 			end
 		end
+	end
+
+	for _, snap in ipairs(killed) do
+		table.insert(save[8], { id = snap.spawnable, pos = snap.pos, ang = snap.ang, weapon = snap.weapon, noai = snap.noai })
 	end
 
 	-- Numbers can have gaps after deleting a checkpoint
