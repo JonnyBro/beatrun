@@ -247,7 +247,7 @@ function PLAYER:Spawn()
 
 	local CPSave = false
 
-	if Course_Name ~= "" and Course_StartPos ~= vector_origin then
+	if (Course_Name ~= "" or ply.BuildModePlaying) and Course_StartPos ~= vector_origin then
 		if ply:GetInfoNum("Beatrun_CPSave", 0) >= 1 and ply:GetNW2Float("CPNum", 1) > 1 and ply.CPSavePos and ply.LastSpawnTime + 0.6 < CurTime() then
 			ply:SetPos(ply.CPSavePos)
 			ply:SetEyeAngles(ply.CPSaveAng)
@@ -287,6 +287,7 @@ function PLAYER:Spawn()
 
 		net.Start("BeatrunSpawn")
 			net.WriteFloat(CurTime())
+			net.WriteBool(ply.BuildModePlaying or false)
 		net.Send(ply)
 
 		ply.SpawnFreezeTime = CurTime() + 1.75 * faststartmult
@@ -339,7 +340,7 @@ function GM:IsSpawnpointSuitable(ply, spawnpointent, bMakeSuitable)
 	return true
 end
 
-hook.Add("SetupMove", "SpawnFreeze", function(ply, mv, cmd) if ply.SpawnFreezeTime and Course_Name ~= "" and Course_StartPos ~= vector_origin and Course_StartPos and ply.SpawnFreezeTime > CurTime() then mv:SetOrigin(Course_StartPos) end end)
+hook.Add("SetupMove", "SpawnFreeze", function(ply, mv, cmd) if ply.SpawnFreezeTime and (Course_Name ~= "" or ply.BuildModePlaying) and Course_StartPos ~= vector_origin and Course_StartPos and ply.SpawnFreezeTime > CurTime() then mv:SetOrigin(Course_StartPos) end end)
 hook.Add("ShouldCollide", "Beatrun_NoPlayerCollisions", function(ent1, ent2) if ent1:IsPlayer() and ent2.NoPlayerCollisions then return false end end)
 
 if SERVER then

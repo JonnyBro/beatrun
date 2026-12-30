@@ -6,7 +6,6 @@ local camang = Angle()
 local camspeed = 600
 local flymode = false
 local camcontrol = false
-local playing = false
 local orbitpivot = nil
 local pressedui = false
 local pressed = nil
@@ -1212,8 +1211,9 @@ function BuildModeCalcView(ply)
 end
 
 function BuildModePlay()
+	if BuildMode and Course_StartPos == vector_origin then return BeatrunUI.Notify("#beatrun.buildmode.play.nospawn", NOTIFY_ERROR, 5) end
+
 	net.Start("BuildMode_Play")
-		net.WriteVector(campos)
 	net.SendToServer()
 end
 
@@ -1224,7 +1224,7 @@ hook.Add("Think", "BuildModePlayKey", function()
 	local pressed = down and not playkeydown
 	playkeydown = down
 
-	if not pressed or not BuildMode and not playing then return end
+	if not pressed or not BuildMode and not LocalPlayer().BuildModePlaying then return end
 	if gui.IsGameUIVisible() or gui.IsConsoleVisible() or BeatrunUI.IsTyping() or LocalPlayer():IsTyping() or IsCoursesMenuOpen() then return end
 
 	BuildModePlay()
@@ -1581,12 +1581,12 @@ end)
 net.Receive("BuildMode", function()
 	BuildMode = net.ReadBool()
 
-	-- Leaving to play from the camera or coming back from it
+	-- Leaving for a playtest or coming back from it
 	local play = net.ReadBool()
 	local edit = net.ReadBool()
 	local ply = LocalPlayer()
 
-	playing = play and not BuildMode
+	ply.BuildModePlaying = play and not BuildMode
 
 	if CourseGhost:GetBool() then StopGhostRecording(false, false) end
 
@@ -1636,7 +1636,7 @@ net.Receive("BuildMode", function()
 		camcontrol = false
 
 		if play then
-			ply:SetEyeAngles(camang)
+			LoadCheckpoints()
 			BeatrunUI.Notify("#beatrun.buildmode.play.back", NOTIFY_HINT, 5)
 		end
 
@@ -1661,7 +1661,7 @@ net.Receive("BuildMode", function()
 
 		gui.EnableScreenClicker(false)
 
-		CheckpointNumber = play and Course_Name ~= "" and -1 or 1
+		CheckpointNumber = 1
 
 		hook.Run("BuildModeState", false, play)
 	end

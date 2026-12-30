@@ -40,7 +40,7 @@ end
 local screencolor = Color(64, 0, 0, 64)
 
 function ENT:Reached(ply)
-	if Course_Name == "" or ply.BuildMode or ply:GetNW2Int("CPNum", 1) ~= self:GetCPNum() then return end
+	if Course_Name == "" and not ply.BuildModePlaying or ply.BuildMode or ply:GetNW2Int("CPNum", 1) ~= self:GetCPNum() then return end
 
 	ply:SetNW2Int("CPNum", ply:GetNW2Int("CPNum", 1) + 1)
 
@@ -70,7 +70,7 @@ function ENT:Reached(ply)
 			net.WriteUInt(ply:GetNW2Int("CPNum", 1), 10)
 		net.Send(ply)
 
-		if game.IsDedicated() then ply:AddXP(5) end
+		if game.IsDedicated() and not ply.BuildModePlaying then ply:AddXP(5) end
 	end
 
 	ply:ScreenFade(SCREENFADE.IN, screencolor, 0.25, 0)

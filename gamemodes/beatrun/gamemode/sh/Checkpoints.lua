@@ -99,16 +99,31 @@ if CLIENT then
 			timetext = "+" .. string.FormattedTime(math.abs(vspb), "%02i:%02i:%02i")
 		end
 
-		LocalPlayer():AddXP(5)
+		if not LocalPlayer().BuildModePlaying then LocalPlayer():AddXP(5) end
 
 		timealpha = 1000
 	end)
 
 	net.Receive("Checkpoint_Finish", function()
-		table.insert(cptimes, CurTime() - lastcptime)
-
+		local timetaken = CurTime() - lastcptime
 		local totaltime = CurTime() - Course_StartTime
 		local timestr = totaltime - pbtotal
+
+		table.insert(cptimes, timetaken)
+
+		-- The course may differ from the saved one, so nothing is recorded
+		if LocalPlayer().BuildModePlaying then
+			CheckpointNumber = -1
+			Course_EndTime = totaltime
+
+			timetext = string.FormattedTime(totaltime, "%02i:%02i:%02i")
+			timecolor = color_neutral
+			timealpha = 1000
+
+			LocalPlayer():EmitSound("a_tt_finish_positive.ogg")
+
+			return
+		end
 
 		LocalPlayer():AddXP(math.min(10 * CheckpointNumber, 100))
 
@@ -167,6 +182,20 @@ end
 local finishcolor = Color(45, 45, 175, 100)
 
 function FinishCourse(ply)
+	if ply.BuildModePlaying then
+		ply:SetNW2Int("CPNum", -1)
+
+		net.Start("Checkpoint_Finish")
+		net.Send(ply)
+
+		timer.Simple(2, function()
+			-- Unless the run was restarted
+			if IsValid(ply) and ply.BuildModePlaying and ply:GetNW2Int("CPNum", 1) == -1 then BuildMode_Toggle(ply) end
+		end)
+
+		return
+	end
+
 	ply.Course_FinishTime = CurTime() - (ply.Course_StartTime or CurTime())
 
 	ply:ScreenFade(SCREENFADE.IN, finishcolor, 0, 4)
@@ -238,7 +267,7 @@ function CourseHUD()
 	local vp = ply:GetSmoothViewPunchAngles()
 	local vpx = vp.x
 	local vpz = vp.z
-	local incourse = Course_Name ~= ""
+	local incourse = Course_Name ~= "" or ply.BuildModePlaying
 	local totaltime = CheckpointNumber ~= -1 and math.max(0, CurTime() - Course_StartTime) or Course_EndTime
 
 	if incourse then
@@ -384,10 +413,11 @@ end
 
 function StartCourse(spawntime)
 	local faststartmult = LocalPlayer():GetInfoNum("Beatrun_FastStart", 0) > 0 and 0.5 or 1
+	local testing = LocalPlayer().BuildModePlaying
 
 	table.Empty(cptimes)
 
-	pbtimes = LoadCheckpointTime()
+	pbtimes = not testing and LoadCheckpointTime() or nil
 	pbtotal = 0
 
 	if pbtimes then
@@ -403,12 +433,12 @@ function StartCourse(spawntime)
 	Course_StartTime = spawntime + 2 * faststartmult
 	lastcptime = Course_StartTime
 
-	if Course_Name ~= "" and not BuildMode then
+	if (Course_Name ~= "" or testing) and not BuildMode then
 		hook.Add("Think", "StartCountdown", StartCountdown)
 		hook.Add("HUDPaint", "StartCountdownHUD", StartCountdownHUD)
 		hook.Add("StartCommand", "StartFreeze", StartFreeze)
 
-		if CourseGhost:GetBool() then
+		if CourseGhost:GetBool() and not testing then
 			StopGhostReplay()
 			StartGhostReplay()
 			StopGhostRecording(false, false)
@@ -433,10 +463,14 @@ end)
 
 net.Receive("BeatrunSpawn", function()
 	local spawntime = net.ReadFloat()
+	local testing = net.ReadBool()
 
 	hook.Run("BeatrunSpawn")
 
 	if LocalPlayer().GetInfoNum then
+		-- Loading a course ends a playtest without leaving it
+		LocalPlayer().BuildModePlaying = testing
+
 		StartCourse(spawntime)
 	end
 end)

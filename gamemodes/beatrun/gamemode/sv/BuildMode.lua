@@ -597,6 +597,27 @@ function BuildModeRestartSpawnables(ply)
 	end)
 end
 
+-- Numbers them from 1 without gaps, with num the others shift to make room for ent
+local function OrderCheckpoints(ent, num)
+	local cps = ents.FindByClass("tt_cp")
+
+	table.sort(cps, function(a, b) return a:GetCPNum() < b:GetCPNum() end)
+
+	if ent then
+		table.RemoveByValue(cps, ent)
+		table.insert(cps, math.Clamp(math.floor(num), 1, #cps + 1), ent)
+	end
+
+	for i, cp in ipairs(cps) do
+		if cp:GetCPNum() ~= i then
+			cp:SetCPNum(i)
+			editseq = editseq + 1
+		end
+	end
+
+	return cps
+end
+
 -- get returns nil if the entity doesn't have the property
 local PROPERTIES = {
 	length = {
@@ -622,16 +643,7 @@ local PROPERTIES = {
 		get = function(ent)
 			if ent.GetCPNum then return ent:GetCPNum() end
 		end,
-		-- The others shift to make room
-		set = function(ent, value)
-			local cps = ents.FindByClass("tt_cp")
-
-			table.sort(cps, function(a, b) return a:GetCPNum() < b:GetCPNum() end)
-			table.RemoveByValue(cps, ent)
-			table.insert(cps, math.Clamp(math.floor(value), 1, #cps + 1), ent)
-
-			for i, cp in ipairs(cps) do cp:SetCPNum(i) end
-		end
+		set = OrderCheckpoints
 	}
 }
 
@@ -659,7 +671,23 @@ local function ApplyOperation(ply, action)
 
 		ply.BuildModeRemap = ply.BuildModeRemap or {}
 
+		table.sort(action.items, function(a, b) return (a.cpnum or 0) < (b.cpnum or 0) end)
+
 		for _, snap in ipairs(action.items) do
+			if snap.cpnum then
+				local cps = ents.FindByClass("tt_cp")
+				local taken = false
+
+				for _, cp in ipairs(cps) do taken = taken or cp:GetCPNum() == snap.cpnum end
+
+				-- A playtest has closed the gap since then
+				if taken then
+					for _, cp in ipairs(cps) do
+						if cp:GetCPNum() >= snap.cpnum then cp:SetCPNum(cp:GetCPNum() + 1) end
+					end
+				end
+			end
+
 			local ent = RestoreEntity(snap)
 
 			if IsValid(ent) then
@@ -870,7 +898,7 @@ timer.Create("BuildModeAutosave", 180, 0, function() BuildModeAutosave() end)
 
 hook.Add("PreCleanupMap", "BuildModeAutosave", function() BuildModeAutosave() end)
 
--- With play the player can come back to the same camera, with edit the camera starts at the course spawn
+-- With play it's a playtest and the player comes back to the same camera, with edit the camera starts at the course spawn
 function BuildMode_Toggle(ply, play, edit)
 	if not CanBuild(ply) then return end
 
@@ -963,26 +991,16 @@ net.Receive("BuildMode_Play", function(len, ply)
 		return
 	end
 
-	local pos = net.ReadVector()
+	if Course_StartPos == vector_origin then return end
+
+	-- Not LoadCheckpoints: it resets the runs of other players
+	table.Empty(Checkpoints)
+	table.Add(Checkpoints, OrderCheckpoints())
 
 	BuildMode_Toggle(ply, true)
 
-	-- Flat, so a camera right under a ceiling isn't stuck in it
-	local mins, maxs = ply:GetHull()
-	maxs.z = 1
-
-	local tr = util.TraceHull({
-		start = pos,
-		endpos = pos - Vector(0, 0, 32768),
-		mins = mins,
-		maxs = maxs,
-		mask = MASK_PLAYERSOLID,
-		filter = ply
-	})
-
-	ply:SetPos(tr.Hit and not tr.StartSolid and not tr.HitSky and tr.HitPos or pos)
-
-	if Course_Name ~= "" then ply:SetNW2Int("CPNum", -1) end
+	ply:SetNW2Int("CPNum", 1)
+	ply:Spawn()
 end)
 
 concommand.Add("beatrun_buildmode", function(ply, cmd, args)
