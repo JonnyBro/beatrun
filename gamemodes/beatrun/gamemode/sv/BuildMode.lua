@@ -923,9 +923,9 @@ function BuildModeAutosave(players)
 	if #pending == 0 then return end
 
 	local save = CourseData(Course_Name ~= "" and Course_Name or nil, Course_Speed)
-	if #save[1] + #save[2] + #save[6] + #save[8] == 0 then return end
+	if #save.props + #save.cps + #save.entities + #save.spawnables == 0 then return end
 
-	local data = util.Compress(util.TableToJSON(save))
+	local data = util.Compress(util.TableToJSON(Beatrun_PackCourse(save)))
 
 	for _, ply in ipairs(pending) do
 		ply.BuildModeAutosaved = editseq
@@ -1257,7 +1257,7 @@ net.Receive("BuildMode_ReadSave", function(len, ply)
 	if not props then return end
 
 	-- Checked like a course that has only blocks
-	local save, err = Beatrun_ValidateCourse({ props, {}, vector_origin })
+	local save, err = Beatrun_ValidateCourse({ props = props, pos = vector_origin })
 	if not save then return print("[BR] Saved build rejected: " .. err) end
 
 	local origin = ply.BuildModeCam or ply:EyePos()
@@ -1359,7 +1359,7 @@ function Beatrun_ReadCourse(data, id)
 	local decompress = util.Decompress(data, COURSE_MAX_SIZE) or data
 	id = id or util.CRC(decompress)
 
-	local course, err = Beatrun_ValidateCourse(Beatrun_ParseCourse(decompress))
+	local course, err = Beatrun_ValidateCourse(Beatrun_UnpackCourse(Beatrun_ParseCourse(decompress)))
 	if not course then return false, err end
 
 	if course.dropped > 0 then print(string.format("[BR] Course %s: skipped %d invalid elements", id, course.dropped)) end
@@ -1472,8 +1472,16 @@ net.Receive("BuildMode_ReadCourse", Beatrun_ReadCourseNet)
 function CourseData(name, speed)
 	UpdateSpawn()
 
-	-- [1] = Props, [2] = Checkpoints, [3] = Starting pos, [4] = Starting angle, [5] = Name, [6] = Entities, [7] = Restricted player's speed (0 = unrestricted), [8] = Vehicles and NPCs
-	local save = { {}, {}, Course_StartPos, Course_StartAng, name or os.date("%H:%M:%S - %Y/%m/%d", os.time()), {}, speed or 0, {} }
+	local save = {
+		props = {},
+		cps = {},
+		pos = Course_StartPos,
+		ang = Course_StartAng,
+		name = name or os.date("%H:%M:%S - %Y/%m/%d", os.time()),
+		entities = {},
+		speed = speed or 0,
+		spawnables = {}
+	}
 
 	for _, v in ipairs(ents.GetAll()) do
 		-- Entities of the map itself come back with CleanUpMap, saving them would make copies
@@ -1482,7 +1490,7 @@ function CourseData(name, speed)
 			local spawnable = BuildModeEntitySpawnable(v)
 
 			if spawnable then
-				table.insert(save[8], {
+				table.insert(save.spawnables, {
 					id = spawnable,
 					pos = v:GetNW2Vector("BRSpawnPos", v:GetPos()),
 					ang = v:GetNW2Angle("BRSpawnAng", v:GetAngles()),
@@ -1494,28 +1502,28 @@ function CourseData(name, speed)
 
 				if v:GetMaterial() == "medge/redplainplastervertex" then hr = true end
 
-				table.insert(save[1], {
+				table.insert(save.props, {
 					model = v:GetModel():lower(),
 					pos = v:GetPos(),
 					ang = v:GetAngles(),
 					hr = hr
 				})
 			elseif buildmode_ents[class] and class ~= "tt_cp" and class ~= "br_spawn" then
-				local index = table.insert(save[6], {
+				local index = table.insert(save.entities, {
 					ent = class,
 					pos = v:GetPos(),
 					ang = v:GetAngles()
 				})
 
 				if entsavefunc[class] then
-					entsavefunc[class](v, save[6][index])
+					entsavefunc[class](v, save.entities[index])
 				end
 			end
 		end
 	end
 
 	for _, snap in ipairs(killed) do
-		table.insert(save[8], { id = snap.spawnable, pos = snap.pos, ang = snap.ang, weapon = snap.weapon, noai = snap.noai })
+		table.insert(save.spawnables, { id = snap.spawnable, pos = snap.pos, ang = snap.ang, weapon = snap.weapon, noai = snap.noai })
 	end
 
 	-- Numbers can have gaps after deleting a checkpoint
@@ -1523,7 +1531,7 @@ function CourseData(name, speed)
 	table.sort(cps, function(a, b) return a:GetCPNum() < b:GetCPNum() end)
 
 	for _, v in ipairs(cps) do
-		if v:GetCPNum() > 0 then table.insert(save[2], v:GetPos()) end
+		if v:GetCPNum() > 0 then table.insert(save.cps, v:GetPos()) end
 	end
 
 	return save
@@ -1537,7 +1545,7 @@ local function CourseWarnings(save, ply)
 	local course, err = Beatrun_ValidateCourse(save)
 
 	if course then
-		local lost = course.dropped + #ents.FindByClass("tt_cp") - #save[2]
+		local lost = course.dropped + #ents.FindByClass("tt_cp") - #save.cps
 		if lost > 0 then Warn("lost", lost) end
 	else
 		Warn("invalid", err)
@@ -1567,9 +1575,9 @@ local function CourseWarnings(save, ply)
 		end
 	end
 
-	for i, pos in ipairs(save[2]) do
-		for j = i + 1, #save[2] do
-			if pos:DistToSqr(save[2][j]) < 256 then Warn("samecheckpoint", i .. ", " .. j) end
+	for i, pos in ipairs(save.cps) do
+		for j = i + 1, #save.cps do
+			if pos:DistToSqr(save.cps[j]) < 256 then Warn("samecheckpoint", i .. ", " .. j) end
 		end
 
 		if #warnings > 5 then break end
@@ -1615,7 +1623,7 @@ net.Receive("BuildMode_SaveCourse", function(len, ply)
 		net.WriteUInt(editseq, 32)
 	net.Send(ply)
 
-	Beatrun_SendCourseChunks("BuildMode_SaveCourse", util.Compress(util.TableToJSON(save)), ply)
+	Beatrun_SendCourseChunks("BuildMode_SaveCourse", util.Compress(util.TableToJSON(Beatrun_PackCourse(save))), ply)
 end)
 
 net.Receive("BuildMode_Drag", function(len, ply)

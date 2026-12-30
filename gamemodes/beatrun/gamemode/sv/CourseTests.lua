@@ -8,8 +8,12 @@ local function Ladder(height)
 	return { ent = "br_ladder", pos = pos, ang = ang, LadderHeight = height }
 end
 
+local function Validate(course)
+	return Beatrun_ValidateCourse(Beatrun_UnpackCourse(course))
+end
+
 local function Dropped(course)
-	local valid = Beatrun_ValidateCourse(course)
+	local valid = Validate(course)
 
 	return valid and valid.dropped
 end
@@ -21,18 +25,23 @@ local tests = {
 
 		return course and course.dropped == 0 and #course.props == 1 and #course.cps == 1 and #course.entities == 1 and course.pos == pos
 	end },
+	{ "saving again keeps the course ID", function()
+		local course = Course({ { model = 1, pos = pos, ang = ang } }, { pos }, { Ladder(50) })
+
+		return util.TableToJSON(Beatrun_PackCourse(Beatrun_UnpackCourse(course))) == util.TableToJSON(course)
+	end },
 	{ "course without the newer fields", function() return Dropped({ {}, { pos }, pos, 90, "Test", {} }) == 0 end },
 	{ "short ladder", function() return Dropped(Course(nil, nil, { Ladder(-20) })) == 0 end },
 	{ "huge ladder", function() return Dropped(Course(nil, nil, { Ladder(1e9) })) == 1 end },
 	{ "NaN ladder", function() return Dropped(Course(nil, nil, { Ladder(0 / 0) })) == 1 end },
 	{ "unknown entity", function() return Dropped(Course(nil, nil, { { ent = "prop_physics", pos = pos, ang = ang } })) == 1 end },
 	{ "model outside of models/", function() return Dropped(Course({ { model = "../a.mdl", pos = pos, ang = ang } })) == 1 end },
-	{ "NaN checkpoint", function() return Beatrun_ValidateCourse(Course(nil, { Vector(0 / 0, 0, 0) })) == nil end },
+	{ "NaN checkpoint", function() return Validate(Course(nil, { Vector(0 / 0, 0, 0) })) == nil end },
 	{ "too many checkpoints", function()
 		local cps = {}
 		for i = 1, 513 do cps[i] = pos end
 
-		return Beatrun_ValidateCourse(Course(nil, cps)) == nil
+		return Validate(Course(nil, cps)) == nil
 	end },
 	{ "deep nesting", function() return Beatrun_ParseCourse(string.rep("[", 9) .. string.rep("]", 9)) == nil end },
 	{ "comments in JSON", function() return Beatrun_ParseCourse("[/* */]") == nil end },

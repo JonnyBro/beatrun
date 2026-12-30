@@ -337,9 +337,9 @@ local function ShowCourseSaveMenu(data, warnings)
 	for _, filename in ipairs(file.Find(localDir .. "*.txt", "DATA") or {}) do
 		local raw = file.Read(localDir .. filename, "DATA")
 		local json = raw and (util.Decompress(raw) or raw)
-		local tbl = Beatrun_ParseCourse(json)
+		local course = Beatrun_UnpackCourse(Beatrun_ParseCourse(json))
 
-		if istable(tbl) and isstring(tbl[5]) then localNames[filename] = string.lower(string.Trim(tbl[5])) end
+		if course and isstring(course.name) then localNames[filename] = string.lower(string.Trim(course.name)) end
 	end
 
 	local loadedFile = Course_Name ~= "" and localCourseFile and localNames[localCourseFile] and localCourseFile or nil
@@ -377,9 +377,9 @@ local function ShowCourseSaveMenu(data, warnings)
 	local Relayout
 
 	Section("#beatrun.coursesmenu.save.summary")
-	Text(L("beatrun.coursesmenu.save.counts"):format(#data[1], #data[6], #data[2], #data[8]), CurrentTheme().text.primary, 0)
+	Text(L("beatrun.coursesmenu.save.counts"):format(#data.props, #data.entities, #data.cps, #data.spawnables), CurrentTheme().text.primary, 0)
 
-	if #data[2] == 0 then Text("#beatrun.coursesmenu.save.nocheckpoints", CurrentTheme().accent, S(6)) end
+	if #data.cps == 0 then Text("#beatrun.coursesmenu.save.nocheckpoints", CurrentTheme().accent, S(6)) end
 
 	for _, warning in ipairs(warnings) do
 		Text(L("beatrun.coursesmenu.save.warning." .. warning[1]):format(warning[2]), CurrentTheme().accent, S(6))
@@ -503,7 +503,7 @@ local function ShowCourseSaveMenu(data, warnings)
 end
 
 local function OpenCourseSaveMenu()
-	RequestCourse("", 0, function(json, warnings) ShowCourseSaveMenu(Beatrun_ParseCourse(json), warnings) end)
+	RequestCourse("", 0, function(json, warnings) ShowCourseSaveMenu(Beatrun_UnpackCourse(Beatrun_ParseCourse(json)), warnings) end)
 end
 
 function OpenConfirmPopup(title, message, onConfirm, danger, height)
@@ -1079,8 +1079,8 @@ local function AddLocalCourses(scroll, path, files, isAutosave)
 	for _, filename in ipairs(files) do
 		local raw = file.Read(path .. filename, "DATA")
 		local data = raw and (util.Decompress(raw) or raw)
-		local tbl = Beatrun_ParseCourse(data)
-		local isReadable = istable(tbl) and isstring(tbl[5])
+		local course = Beatrun_UnpackCourse(Beatrun_ParseCourse(data))
+		local isReadable = course ~= nil and isstring(course.name)
 		local row = MakeRow(scroll, 64)
 		local canLoad = isReadable and LocalPlayer():IsSuperAdmin()
 
@@ -1107,7 +1107,7 @@ local function AddLocalCourses(scroll, path, files, isAutosave)
 
 		MakeRowButton(row, "#beatrun.coursesmenu.delete", "danger", function() OpenConfirmPopup("#beatrun.coursesmenu.delete", "#beatrun.coursesmenu.delete.confirm", function() if file.Delete(path .. filename, "DATA") ~= false then (isAutosave and BuildAutosavePage or BuildLocalPage)() end end, true) end)
 
-		local name = MakeLabel(row, isReadable and tbl[5] or "#beatrun.coursesmenu.localpage.broken", "BeatrunUI", isReadable and CurrentTheme().text.primary or CurrentTheme().text.muted)
+		local name = MakeLabel(row, isReadable and course.name or "#beatrun.coursesmenu.localpage.broken", "BeatrunUI", isReadable and CurrentTheme().text.primary or CurrentTheme().text.muted)
 		name:Dock(TOP)
 
 		local id = MakeLabel(row, isAutosave and os.date("%Y-%m-%d %H:%M", tonumber(string.match(filename, "%d+"))) or string.upper(string.StripExtension(filename)), "BeatrunUISmall", CurrentTheme().text.muted)

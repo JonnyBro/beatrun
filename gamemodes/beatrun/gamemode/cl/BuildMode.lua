@@ -595,17 +595,17 @@ function BuildModeSaveState()
 end
 
 local function CheckCourse(json)
-	local save = Beatrun_ParseCourse(json)
+	local save = Beatrun_UnpackCourse(Beatrun_ParseCourse(json))
 	local course, err = Beatrun_ValidateCourse(save)
 
 	if not course then return print("[BR] This course won't load: " .. err) end
 
 	local checkpoints = #ents.FindByClass("tt_cp")
 	local lists = {
-		{ "props", #save[1], #course.props },
+		{ "props", #save.props, #course.props },
 		{ "checkpoints", checkpoints, #course.cps },
-		{ "entities", #save[6], #course.entities },
-		{ "vehicles and NPCs", #save[8], #course.spawnables }
+		{ "entities", #save.entities, #course.entities },
+		{ "vehicles and NPCs", #save.spawnables, #course.spawnables }
 	}
 
 	for _, v in ipairs(lists) do
