@@ -57,7 +57,7 @@ Beatrun is an **infamous parkour gamemode for Garry's Mod**, now fully open-sour
 ### New UI
 
 - The whole interface was rewritten to Beatrun's style, with 3 themes to choose from in F4 -> Settings.
-- **F4 is the main menu**: courses, your profile and all settings, both client and server. The Beatrun button in the context menu (`C`) opens it too, `beatrun_settings` goes straight to the settings.
+- **F4 is the main menu**: courses, gamemodes, your profile and all settings, both client and server. The Beatrun button in the context menu (`C`) opens it too, `beatrun_settings` goes straight to the settings.
 - Settings are split into sections and have a search.\
   The Tools menu category is gone.
 - HUD and keystrokes hide when a big window is open.
@@ -91,7 +91,7 @@ Beatrun is an **infamous parkour gamemode for Garry's Mod**, now fully open-sour
 
 ### Gamemodes
 
-- **Deathmatch**, **Data Theft** and **Infection** gamemodes.
+- **Deathmatch**, **Data Theft** and **Infection** gamemodes. Admins start them in F4 -> Gamemodes, other players can suggest one there and everyone votes.
 - New event menu (F2).
 - Loadouts editor with a proper weapon picker and a blacklist for random loadouts.
 - Random loadouts from **MW Base**, **ARC9**, **ARCCW**, **TFA** or from any weapon you have.

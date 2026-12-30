@@ -10,13 +10,6 @@ local function ChangeConvar(convar, value)
 	net.SendToServer()
 end
 
-local GAMEMODES = {
-	{ key = "datatheft", global = "GM_DATATHEFT", label = "#beatrun.toolsmenu.gamemodes.datatheft" },
-	{ key = "deathmatch", global = "GM_DEATHMATCH", label = "#beatrun.toolsmenu.gamemodes.deathmatch" },
-	{ key = "infection", global = "GM_INFECTION", label = "#beatrun.toolsmenu.gamemodes.infection" },
-	{ key = "eventmode", global = "GM_EVENTMODE", label = "#beatrun.toolsmenu.gamemodes.eventmode" }
-}
-
 local PAGES = {
 	{
 		key = "movement",
@@ -198,7 +191,6 @@ local PAGES = {
 		group = "#beatrun.toolsmenu.server",
 		admin = true,
 		items = {
-			{ type = "gamemodes", label = "#beatrun.toolsmenu.gamemodes.desc" },
 			{ type = "title", label = "#beatrun.toolsmenu.gamemodes.infection" },
 			{ type = "slider", server = true, convar = "Beatrun_InfectionStartTime", label = "#beatrun.toolsmenu.gamemodes.infectionstarttime", desc = "#beatrun.toolsmenu.gamemodes.infectiontime", min = 1, max = 20 },
 			{ type = "slider", server = true, convar = "Beatrun_InfectionGameTime", label = "#beatrun.toolsmenu.gamemodes.infectiongametime", desc = "#beatrun.toolsmenu.gamemodes.infectiontime", min = 30, max = 600 },
@@ -484,47 +476,6 @@ hook.Add("OnPauseMenuShow", "BeatrunSettingsBind", function()
 
 	return false
 end)
-
-builders.gamemodes = function(body)
-	FieldLabel(body, "#beatrun.toolsmenu.gamemodes.desc")
-
-	for _, gm in ipairs(GAMEMODES) do
-		local btn = UI.MakeButton(body, gm.label, "secondary", "BeatrunUI")
-		btn:Dock(TOP)
-		btn:DockMargin(0, 0, 0, S(8))
-
-		btn.Think = function(self)
-			local style = GetGlobalBool(gm.global) and "primary" or "secondary"
-			if self.style ~= style and not self.errorUntil then self.style = style end
-
-			if self.errorUntil and CurTime() > self.errorUntil then
-				self.errorUntil = nil
-				self:SetText(gm.label)
-			end
-		end
-
-		btn.DoClick = function(self)
-			for _, other in ipairs(GAMEMODES) do
-				if other ~= gm and GetGlobalBool(other.global) then
-					self.errorUntil = CurTime() + 2
-					self.style = "danger"
-					self:SetText("#beatrun.toolsmenu.gamemodes.error")
-
-					return
-				end
-			end
-
-			net.Start("Beatrun_ToggleGamemode")
-				net.WriteString(gm.key)
-			net.SendToServer()
-		end
-	end
-
-	local spacer = vgui.Create("DPanel", body)
-	spacer:SetTall(S(6))
-	spacer:Dock(TOP)
-	spacer.Paint = nil
-end
 
 -- string.lower only knows latin letters
 local lowercase = {}

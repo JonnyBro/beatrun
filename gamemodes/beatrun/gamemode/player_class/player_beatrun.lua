@@ -123,7 +123,7 @@ function PLAYER:SetupDataTables()
 end
 
 function PLAYER:Loadout()
-	if GetGlobalBool("GM_DATATHEFT") or GetGlobalBool("GM_DEATHMATCH") then
+	if Beatrun_IsArmedGamemode() then
 		BeatrunGiveGMLoadout(self.Player)
 	else
 		self.Player:RemoveAllAmmo()
@@ -331,7 +331,7 @@ function PLAYER:Spawn()
 end
 
 function GM:IsSpawnpointSuitable(ply, spawnpointent, bMakeSuitable)
-	if not GetGlobalBool("GM_DATATHEFT") and not GetGlobalBool("GM_DEATHMATCH") then return end
+	if not Beatrun_IsArmedGamemode() then return end
 
 	local pos = spawnpointent:GetPos()
 

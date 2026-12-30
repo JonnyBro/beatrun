@@ -1343,17 +1343,9 @@ function Beatrun_ReadCourseNet(len, ply)
 	ply:ChatPrint("Couldn't load the course: " .. err)
 end
 
-local function IsGamemodeRunning()
-	for _, global in ipairs({ "GM_DATATHEFT", "GM_DEATHMATCH", "GM_INFECTION", "GM_EVENTMODE" }) do
-		if GetGlobalBool(global) then return true end
-	end
-
-	return false
-end
-
 -- Returns true or false and the reason
 function Beatrun_ReadCourse(data, id)
-	if IsGamemodeRunning() then return false, "stop the current gamemode first" end
+	if Beatrun_GetGamemode() then return false, "stop the current gamemode first" end
 	if not isstring(data) then return false, "no data" end
 
 	local decompress = util.Decompress(data, COURSE_MAX_SIZE) or data

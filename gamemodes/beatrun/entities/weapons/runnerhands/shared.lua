@@ -354,7 +354,7 @@ function SWEP:OnRemove()
 end
 
 function SWEP:Reload()
-	if GetGlobalBool("GM_DATATHEFT") or GetGlobalBool("GM_DEATHMATCH") or GetGlobalBool("GM_INFECTION") or GetGlobalBool("GM_EVENTMODE") then return end
+	if Beatrun_GetGamemode() then return end
 
 	if not TUTORIALMODE and CurTime() > self.RespawnDelay and self:GetOwner():GetClimbing() == 0 and not IsValid(self:GetOwner():GetSwingbar()) and not self:GetOwner().BuildMode then
 		self:GetOwner():Spawn()

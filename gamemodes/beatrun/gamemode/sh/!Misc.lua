@@ -110,7 +110,9 @@ hook.Add("PlayerNoClip", "BlockNoClip", function(ply, enabled)
 		return true
 	end
 
-	if enabled and (GetGlobalBool("GM_INFECTION") or GetGlobalBool("GM_DATATHEFT") or GetGlobalBool("GM_DEATHMATCH")) then return false end
+	local mode = Beatrun_GetGamemode()
+
+	if enabled and mode and mode.blocknoclip then return false end
 end)
 
 function ParkourEvent(event, ply, ignorepred)

@@ -2163,6 +2163,9 @@ local function OpenMenu(startPage)
 	local coursesPanel = AddPage("courses", "#beatrun.toolsmenu.courses.name")
 	pages.courses.builder = BuildCoursesChrome(coursesPanel)
 
+	local gamemodesPanel = AddPage("gamemodes", "#beatrun.toolsmenu.gamemodes.name")
+	pages.gamemodes.builder = function() UI.BuildGamemodes(gamemodesPanel, function() if IsValid(Frame) then Frame:Close() end end) end
+
 	ProfilePanel = AddPage("profile", "#beatrun.coursesmenu.profilepage", BuildProfilePage)
 	SettingsPanel = AddPage("settings", "#beatrun.coursesmenu.settings", BuildSettingsPage)
 	timer.Simple(0, function() if IsValid(Frame) then SelectPage(startPage or "courses") end end)

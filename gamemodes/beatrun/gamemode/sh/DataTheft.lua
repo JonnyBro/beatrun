@@ -1,6 +1,5 @@
 if SERVER then
 	util.AddNetworkString("DataTheft_Start")
-	util.AddNetworkString("DataTheft_Sync")
 
 	function Beatrun_StartDataTheft()
 		if GetGlobalBool("GM_DATATHEFT") then return end
@@ -19,10 +18,7 @@ if SERVER then
 			v:SetNW2Int("DataCubes", 0)
 			v:SetNW2Int("DataBanked", 0)
 
-			if v:GetMoveType() == MOVETYPE_NOCLIP then
-				v:SetMoveType(MOVETYPE_WALK)
-				v:Spawn()
-			end
+			Beatrun_LeaveNoclip(v)
 
 			BeatrunGiveGMLoadout(v)
 		end
@@ -42,17 +38,6 @@ if SERVER then
 			v:Give("runnerhands")
 		end
 	end
-
-	local function DataTheftSync(ply)
-		if GetGlobalBool("GM_DATATHEFT") and not ply.DataTheftSynced then
-			net.Start("DataTheft_Sync")
-			net.Send(ply)
-
-			ply.DataTheftSynced = true
-		end
-	end
-
-	hook.Add("PlayerSpawn", "DataTheftSync", DataTheftSync)
 
 	local function DataTheftDeath(ply, inflictor, attacker)
 		if GetGlobalBool("GM_DATATHEFT") then
@@ -83,22 +68,13 @@ if SERVER then
 end
 
 if CLIENT then
-	local function DataTheftHUDName()
-		if GetGlobalBool("GM_DATATHEFT") then
-			local datacubes = LocalPlayer():GetNW2Int("DataCubes", 0)
+	hook.Add("BeatrunHUDCourse", "DataTheftHUDName", function()
+		if not GetGlobalBool("GM_DATATHEFT") then return end
 
-			return language.GetPhrase("beatrun.datatheft.name"):format(datacubes)
-		else
-			hook.Remove("BeatrunHUDCourse", "DataTheftHUDName")
-		end
-	end
-
-	net.Receive("DataTheft_Sync", function()
-		hook.Add("BeatrunHUDCourse", "DataTheftHUDName", DataTheftHUDName)
+		return language.GetPhrase("beatrun.datatheft.name"):format(LocalPlayer():GetNW2Int("DataCubes", 0))
 	end)
 
 	net.Receive("DataTheft_Start", function()
-		hook.Add("BeatrunHUDCourse", "DataTheftHUDName", DataTheftHUDName)
 		chat.AddText(Color(200, 200, 200), language.GetPhrase("beatrun.datatheft.start"))
 	end)
 end

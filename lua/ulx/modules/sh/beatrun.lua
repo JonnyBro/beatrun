@@ -251,35 +251,36 @@ buildperm:help("Lets players use build mode until they leave the server")
 buildperm:setOpposite("ulx unbuildperm", { _, _, true }, "!unbuildperm")
 
 -- !gamemode
-local GAMEMODES = {
-	datatheft = { global = "GM_DATATHEFT", start = "Beatrun_StartDataTheft", stop = "Beatrun_StopDataTheft" },
-	deathmatch = { global = "GM_DEATHMATCH", start = "Beatrun_StartDeathmatch", stop = "Beatrun_StopDeathmatch" },
-	infection = { global = "GM_INFECTION", start = "Beatrun_StartInfection", stop = "Beatrun_StopInfection" },
-	eventmode = { global = "GM_EVENTMODE", start = "Beatrun_StartEventmode", stop = "Beatrun_StopEventmode" }
-}
+-- ULX loads before the gamemode, so the names can't be taken from BeatrunGamemodes
+local GAMEMODES = { "datatheft", "deathmatch", "infection", "eventmode" }
 
 function ulx.brgamemode(calling_ply, mode)
-	local gm = GAMEMODES[mode]
+	local running = Beatrun_GetGamemode()
 
-	if GetGlobalBool(gm.global) then
-		_G[gm.stop]()
+	if running and running.key == mode then
+		Beatrun_StopGamemode()
 
 		return ulx.fancyLogAdmin(calling_ply, "#A stopped #s", mode)
 	end
 
-	for name, other in pairs(GAMEMODES) do
-		if GetGlobalBool(other.global) then return ULib.tsayError(calling_ply, name .. " is already running", true) end
-	end
+	if running then return ULib.tsayError(calling_ply, running.key .. " is already running", true) end
 
 	if mode == "eventmode" and not IsValid(calling_ply) then return ULib.tsayError(calling_ply, "Event mode needs a player to be its manager", true) end
 	if Course_Name ~= "" then return ULib.tsayError(calling_ply, "Stop the course before starting a gamemode", true) end
-	if not _G[gm.start](calling_ply) then return ULib.tsayError(calling_ply, "Not enough players to start " .. mode, true) end
+
+	local gm
+
+	for _, other in ipairs(BeatrunGamemodes) do
+		if other.key == mode then gm = other end
+	end
+
+	if not Beatrun_StartGamemode(gm, calling_ply) then return ULib.tsayError(calling_ply, "Not enough players to start " .. mode, true) end
 
 	ulx.fancyLogAdmin(calling_ply, "#A started #s", mode)
 end
 
 local brgamemode = ulx.command(CATEGORY_NAME, "ulx brgamemode", ulx.brgamemode, "!gamemode")
-brgamemode:addParam({ type = ULib.cmds.StringArg, completes = table.GetKeys(GAMEMODES), restrictToCompletes = true, hint = "gamemode" })
+brgamemode:addParam({ type = ULib.cmds.StringArg, completes = GAMEMODES, restrictToCompletes = true, hint = "gamemode" })
 brgamemode:defaultAccess(ULib.ACCESS_ADMIN)
 brgamemode:help("Starts or stops a Beatrun gamemode")
 

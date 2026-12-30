@@ -64,7 +64,7 @@ function GM:PlayerSpawn(ply, transition)
 
 	BaseClass.PlayerSpawn(self, ply, transition)
 
-	if GetGlobalBool("GM_DEATHMATCH") or GetGlobalBool("GM_DATATHEFT") then
+	if Beatrun_IsArmedGamemode() then
 		enableBabyGod(ply)
 	end
 end

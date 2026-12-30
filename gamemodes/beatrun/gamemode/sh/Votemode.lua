@@ -1,20 +1,6 @@
 local voteDuration = 5
 local cooldownDuration = 3
 
-local validGamemodesMap = {
-	["freeplay"] = "Freeplay",
-	["fp"] = "Freeplay",
-
-	["infection"] = "Infection",
-	["infect"] = "Infection",
-
-	["deathmatch"] = "Deathmatch",
-	["dm"] = "Deathmatch",
-
-	["data theft"] = "Data Theft",
-	["dt"] = "Data Theft"
-}
-
 if CLIENT then
 	local voteActive = false
 	local voteText = ""
@@ -266,10 +252,25 @@ if SERVER then
 	util.AddNetworkString("VoteMenu_Sync")
 	util.AddNetworkString("VoteMenu_Response")
 
-	function isValidGamemode(mode)
-		if validGamemodesMap[string.lower(mode)] then return true end
+	local votemodes = { { name = "Freeplay", votealias = "fp" } }
+	local votenames = {}
+	local list = {}
 
-		return false
+	for _, mode in ipairs(BeatrunGamemodes) do
+		if mode.votealias then table.insert(votemodes, mode) end
+	end
+
+	for _, mode in ipairs(votemodes) do
+		votenames[string.lower(mode.name)] = mode
+		votenames[mode.votealias] = mode
+
+		table.insert(list, string.format("- %s (%s)", mode.name, mode.votealias))
+	end
+
+	VoteGamemodeList = table.concat(list, "\n")
+
+	function isValidGamemode(mode)
+		return votenames[string.lower(mode)] ~= nil
 	end
 
 	local function EndVote()
@@ -288,26 +289,12 @@ if SERVER then
 		if success then
 			str = "[VoteMenu] Vote successful! (" .. yesCount .. "/" .. playersNeeded .. ")\n"
 
-			if GetGlobalBool("GM_DATATHEFT") then
-				Beatrun_StopDataTheft()
-			elseif GetGlobalBool("GM_INFECTION") then
-				Beatrun_StopInfection()
-			elseif GetGlobalBool("GM_DEATHMATCH") then
-				Beatrun_StopDeathmatch()
-			elseif GetGlobalBool("GM_EVENTMODE") then
-				Beatrun_StopEventmode()
-			end
+			Beatrun_StopGamemode()
 
-			local start = ({
-				["Infection"] = Beatrun_StartInfection,
-				["Deathmatch"] = Beatrun_StartDeathmatch,
-				["Data Theft"] = Beatrun_StartDataTheft
-			})[gamemode]
-
-			if not start or start() then
-				str = str .. "Starting \"" .. gamemode .. "\"..."
+			if not gamemode.start or Beatrun_StartGamemode(gamemode) then
+				str = str .. "Starting \"" .. gamemode.name .. "\"..."
 			else
-				str = str .. "Couldn't start \"" .. gamemode .. "\": a course is loaded or there are not enough players."
+				str = str .. "Couldn't start \"" .. gamemode.name .. "\": a course is loaded or there are not enough players."
 			end
 		else
 			str = "[VoteMenu] Vote failed! No one voted or not enough votes."
@@ -329,10 +316,9 @@ if SERVER then
 		if CurTime() < nextVoteTime then return end
 		if not isstring(gm) or gm == "" then return end
 
-		local lower = string.lower(gm)
-		if not validGamemodesMap[lower] then return end
+		if not isValidGamemode(gm) then return end
 
-		gamemode = validGamemodesMap[lower]
+		gamemode = votenames[string.lower(gm)]
 		initiator = init_ply
 		voted = {}
 		yesCount = 0
@@ -341,12 +327,12 @@ if SERVER then
 		if playersNeeded < 1 then playersNeeded = 1 end
 
 		net.Start("VoteMenu_Start")
-			net.WriteString(gamemode .. " (" .. yesCount .. "/" .. playersNeeded .. ")")
+			net.WriteString(gamemode.name .. " (" .. yesCount .. "/" .. playersNeeded .. ")")
 		net.Broadcast()
 
 		voteStarted = true
 
-		local str = string.format("[VoteMenu] %s (%s) started a vote for %s", init_ply:Nick(), init_ply:SteamID64(), validGamemodesMap[lower])
+		local str = string.format("[VoteMenu] %s (%s) started a vote for %s", init_ply:Nick(), init_ply:SteamID64(), gamemode.name)
 		PrintMessage(HUD_PRINTTALK, str)
 		print(str)
 
@@ -368,7 +354,7 @@ if SERVER then
 			yesCount = yesCount + 1
 
 			net.Start("VoteMenu_Sync")
-				net.WriteString(gamemode .. " (" .. yesCount .. "/" .. playersNeeded .. ")")
+				net.WriteString(gamemode.name .. " (" .. yesCount .. "/" .. playersNeeded .. ")")
 			net.Broadcast()
 		end
 	end)
@@ -381,7 +367,7 @@ if SERVER then
 		yesCount = yesCount - 1
 
 		net.Start("VoteMenu_Sync")
-			net.WriteString(gamemode .. " (" .. yesCount .. "/" .. playersNeeded .. ")")
+			net.WriteString(gamemode.name .. " (" .. yesCount .. "/" .. playersNeeded .. ")")
 		net.Broadcast()
 	end)
 end

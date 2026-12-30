@@ -340,7 +340,7 @@ end
 
 function BeatrunLeaderboard(forced)
 	if not forced and (BuildMode or BeatrunUI.IsLargeWindowOpen()) then return end
-	if not forced and Course_Name == "" and not GetGlobalBool("GM_INFECTION") and not GetGlobalBool("GM_DATATHEFT") and not GetGlobalBool("GM_DEATHMATCH") and not GetGlobalBool("GM_EVENTMODE") then return end
+	if not forced and Course_Name == "" and not Beatrun_GetGamemode() then return end
 
 	local isinfection = GetGlobalBool("GM_INFECTION")
 	local isdatatheft = GetGlobalBool("GM_DATATHEFT")

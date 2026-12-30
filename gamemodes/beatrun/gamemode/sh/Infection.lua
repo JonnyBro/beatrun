@@ -252,10 +252,7 @@ if SERVER then
 			v.InfectionSynced = true
 			v.InfectionWuzHere = true
 
-			if v:GetMoveType() == MOVETYPE_NOCLIP then
-				v:SetMoveType(MOVETYPE_WALK)
-				v:Spawn()
-			end
+			Beatrun_LeaveNoclip(v)
 		end
 
 		Infection_StartTime = CurTime() + startTime:GetInt()
@@ -323,15 +320,13 @@ if CLIENT then
 	local endtime = 0
 	local noclipkey = 0
 
-	local function InfectionHUDName()
-		if GetGlobalBool("GM_INFECTION") then
-			local team = LocalPlayer():GetNW2Bool("Infected") and language.GetPhrase("beatrun.infection.infectedtext") or language.GetPhrase("beatrun.infection.humantext")
+	hook.Add("BeatrunHUDCourse", "InfectionHUDName", function()
+		if not GetGlobalBool("GM_INFECTION") then return end
 
-			return "Infection " .. team
-		else
-			hook.Remove("BeatrunHUDCourse", "InfectionHUDName")
-		end
-	end
+		local team = LocalPlayer():GetNW2Bool("Infected") and language.GetPhrase("beatrun.infection.infectedtext") or language.GetPhrase("beatrun.infection.humantext")
+
+		return "Infection " .. team
+	end)
 
 	local view = {}
 	local lookingbehind = true
@@ -392,7 +387,6 @@ if CLIENT then
 		Infection_StartTime = start + startTime:GetInt()
 		Infection_EndTime = start + gameTime:GetInt()
 
-		hook.Add("BeatrunHUDCourse", "InfectionHUDName", InfectionHUDName)
 		hook.Add("CalcView", "InfectionCalcView", InfectionCalcView)
 
 		chat.AddText(chatcolor, language.GetPhrase("beatrun.infection.start"):format(math.max(math.floor(player.GetCount() / 4), 1), startTime:GetInt()))
@@ -529,6 +523,5 @@ if CLIENT then
 		endtime = 0
 		Infection_StartTime = net.ReadFloat()
 		Infection_EndTime = net.ReadFloat()
-		hook.Add("BeatrunHUDCourse", "InfectionHUDName", InfectionHUDName)
 	end)
 end
