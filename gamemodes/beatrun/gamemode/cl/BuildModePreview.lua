@@ -58,7 +58,7 @@ local function DrawCourseEntity(ent, preview)
 
 	ent:SetupBones()
 	ent:Draw()
-	if ent.DrawTranslucent then ent:DrawTranslucent() end
+	if ent.DrawCheckpoint then ent:DrawCheckpoint() end
 
 	ent:SetPos(pos)
 	ent:SetAngles(ang)
@@ -176,7 +176,7 @@ function BuildModeDrawPlaced(class, pos, ang, start)
 	render.SetModelLighting(BOX_FRONT, 0.7, 0.7, 0.7)
 
 	entity.Draw(dummy)
-	if entity.DrawTranslucent then entity.DrawTranslucent(dummy) end
+	if entity.DrawCheckpoint then entity.DrawCheckpoint(dummy) end
 
 	render.SuppressEngineLighting(false)
 

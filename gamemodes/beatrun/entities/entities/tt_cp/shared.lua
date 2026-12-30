@@ -18,6 +18,7 @@ function ENT:SetupDataTables()
 end
 
 local minb, maxb = Vector(-75, -75, 0), Vector(75, 75, 10000)
+local rendermaxb = Vector(75, 75, 100)
 
 function ENT:Initialize()
 	self:SetModel(self.Model)
@@ -28,7 +29,7 @@ function ENT:Initialize()
 	self:SetCollisionBounds(minb, maxb)
 
 	if CLIENT then
-		self:SetRenderBounds(minb, maxb)
+		self:SetRenderBounds(minb, rendermaxb)
 		self.offset = 0
 	else
 		self:SetTrigger(true)
@@ -121,16 +122,7 @@ local checkheight = Vector(0, 0, 64) -- eyepos diff
 local arrow = Material("medge/timetrial/checkpoint_arrow")
 local asize = 32
 
-local drawingSkybox = false
-
--- if anyone knows a better way to stop the checkpoint from rendering in the skybox then pls fix
-hook.Add("PreDrawTranslucentRenderables", "CheckForSkyboxRenderCheckPoint", function(_, IsDrawSkybox, IsDraw3DSkybox) drawingSkybox = IsDraw3DSkybox end)
-
-function ENT:DrawTranslucent()
-	if drawingSkybox then return end
-
-	self:SetRenderBounds(minb, maxb)
-
+function ENT:DrawCheckpoint()
 	if not BuildMode and CheckpointNumber ~= self:GetCPNum() then return end
 
 	render.SetColorMaterial()
@@ -172,6 +164,17 @@ function ENT:DrawTranslucent()
 end
 
 function ENT:Draw()
+end
+
+-- Not in DrawTranslucent: with bounds as tall as the column the engine also draws it in the 3D skybox
+if CLIENT then
+	hook.Add("PostDrawTranslucentRenderables", "BeatrunCheckpoints", function(depth, skybox, skybox3d)
+		if depth or skybox or skybox3d then return end
+
+		for _, cp in ipairs(ents.FindByClass("tt_cp")) do
+			if not cp:GetNoDraw() then cp:DrawCheckpoint() end
+		end
+	end)
 end
 
 local circlesprite = Material("circle.png", "nocull")
