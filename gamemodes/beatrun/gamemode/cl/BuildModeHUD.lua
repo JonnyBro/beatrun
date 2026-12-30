@@ -1357,12 +1357,12 @@ local HELP = {
 			{ "F", "#beatrun.buildmode.hint.focus" },
 			{ "CTRL+D", "#beatrun.buildmode.hint.copy" },
 			{ "SHIFT+D", "#beatrun.buildmode.hint.copymove" },
-			{ "SHIFT", "#beatrun.buildmode.hint.gizmocopy" },
+			{ "SHIFT+{drag}", "#beatrun.buildmode.hint.gizmocopy" },
 			{ "END", "#beatrun.buildmode.hint.drop" },
 			{ "T", "#beatrun.buildmode.hint.highlight" },
 			{ "DEL", "#beatrun.buildmode.hint.delete" },
 			{ "SHIFT+H", "#beatrun.buildmode.action.hide" },
-			{ "SHIFT+L", "#beatrun.buildmode.hint.lock" },
+			{ "SHIFT+L", "#beatrun.buildmode.action.lock" },
 			{ "I", "#beatrun.buildmode.hint.toggleai" }
 		}
 	},
@@ -1459,7 +1459,7 @@ function BuildModeToggleHelp()
 	helpPanel:SetMouseInputEnabled(false)
 
 	local pad = UI.S(20)
-	local columnW = UI.S(380)
+	local columnW = 0
 	local rowH = draw.GetFontHeight("BeatrunUISmall") + UI.S(12)
 	local titleH = draw.GetFontHeight("BeatrunUI") + UI.S(10)
 
@@ -1472,12 +1472,16 @@ function BuildModeToggleHelp()
 
 		if y + groupH > UI.S(640) and y > startY then
 			column = column + 1
-			x = pad + (column - 1) * (columnW + pad)
+			x = x + columnW + pad * 2
 			y = startY
+			columnW = 0
 		end
 
 		local title = UI.MakeLabel(helpPanel, "// " .. string.upper(L(group.title)), "BeatrunUI")
 		title:SetPos(x, y)
+		title:SizeToContents()
+
+		columnW = math.max(columnW, title:GetWide())
 
 		local ky = y + titleH
 
@@ -1485,6 +1489,7 @@ function BuildModeToggleHelp()
 			local hint = UI.MakeKeyHint(helpPanel, KeyText(key[1]), key[2])
 			hint:SetPos(x, ky)
 
+			columnW = math.max(columnW, hint:GetWide())
 			ky = ky + rowH
 		end
 
@@ -1492,7 +1497,7 @@ function BuildModeToggleHelp()
 		heights[column] = math.max(heights[column] or 0, y)
 	end
 
-	local w = pad + math.max(column, 1) * (columnW + pad)
+	local w = x + columnW + pad
 	local h = 0
 
 	for _, colH in pairs(heights) do h = math.max(h, colH) end
