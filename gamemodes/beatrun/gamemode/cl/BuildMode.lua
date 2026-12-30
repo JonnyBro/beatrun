@@ -863,10 +863,17 @@ buildmodeinputs = {
 			end
 		end
 
+		if #save == 0 then return BeatrunUI.Notify("#beatrun.buildmode.savebuild.nothing", NOTIFY_ERROR, 5) end
+
 		local jsonsave = util.TableToJSON(save)
 
 		file.CreateDir("beatrun/savedbuilds")
 		file.Write("beatrun/savedbuilds/save.txt", jsonsave)
+
+		local skipped = table.Count(buildmode_selected) - #save
+		local text = language.GetPhrase("beatrun.buildmode.savebuild." .. (skipped > 0 and "skipped" or "saved"))
+
+		BeatrunUI.Notify(text:format(#save, skipped), NOTIFY_HINT, 5)
 	end,
 	[KEY_PAD_PLUS] = function()
 		local save = file.Read("beatrun/savedbuilds/save.txt", "DATA")
