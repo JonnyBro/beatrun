@@ -135,7 +135,8 @@ local ENTITY_ICONS = {
 }
 
 local ENTITY_NAMES = {
-	br_zipline = "#beatrun.buildmode.zipline"
+	br_zipline = "#beatrun.buildmode.zipline",
+	br_spawn = "#beatrun.buildmode.spawn"
 }
 
 local catalogue = {}
@@ -192,7 +193,8 @@ local function BuildCatalogue()
 			id = class,
 			category = "entities",
 			name = L(name),
-			icon = ENTITY_ICONS[class] or Material("editor/obsolete")
+			icon = ENTITY_ICONS[class],
+			model = BuildModeItemModel(class)
 		})
 	end
 end
@@ -477,14 +479,7 @@ local function SetProperty(list, name, value)
 	local ents = {}
 
 	for _, ent in ipairs(list) do
-		if ent == playerstart then
-			local pos = Vector(Course_StartPos)
-			if name ~= "yaw" then pos[name] = value end
-
-			BuildModeSetSpawn(pos, name == "yaw" and value or Course_StartAng)
-		elseif IsValid(ent) then
-			table.insert(ents, ent)
-		end
+		if IsValid(ent) then table.insert(ents, ent) end
 	end
 
 	if #ents == 0 then return end
@@ -528,7 +523,7 @@ local function PropertyRows(ent)
 			{ "endy", AXIS_Y, function() return ent:GetEndPos().y end },
 			{ "endz", AXIS_Z, function() return ent:GetEndPos().z end }
 		})
-	elseif class == "br_ladder" or class == "br_balance" or ent:IsNPC() or ent == playerstart then
+	elseif class == "br_ladder" or class == "br_balance" or class == "br_spawn" or ent:IsNPC() then
 		Number("angle", { yaw })
 	elseif class ~= "tt_cp" then
 		Number("angle", {
@@ -556,8 +551,6 @@ local function PropertyRows(ent)
 end
 
 local function PropertyTitle(ent)
-	if ent == playerstart then return L("beatrun.buildmode.spawn") end
-
 	local class = ent:GetClass()
 	local model = string.lower(ent:GetModel() or "")
 	local id = BuildModeEntitySpawnable(ent) or class == "prop_physics" and (buildmode_props_index[model] or model) or class
@@ -1344,7 +1337,6 @@ local HINTS = {
 		{ "#beatrun.buildmode.key.rmbhold", "#beatrun.buildmode.hint.look" },
 		{ "#beatrun.buildmode.key.mmb", "#beatrun.buildmode.hint.flymode" },
 		{ "P", "#beatrun.buildmode.hint.play" },
-		{ "S", "#beatrun.buildmode.hint.spawn" },
 		{ "G", "#beatrun.buildmode.hint.checkpoint" },
 		{ "Q", "#beatrun.buildmode.hint.spawnmenu" }
 	}
@@ -1471,7 +1463,6 @@ local HELP = {
 	{
 		title = "#beatrun.buildmode.help.course",
 		keys = {
-			{ "S", "#beatrun.buildmode.hint.spawn" },
 			{ "G", "#beatrun.buildmode.hint.checkpoint" },
 			{ "Q", "#beatrun.buildmode.hint.spawnmenusaved" },
 			{ "NUM -", "#beatrun.buildmode.hint.savebuild" },
@@ -1509,16 +1500,12 @@ function BuildModeOpenMenu(ent, x, y)
 	Add("#beatrun.buildmode.hint.focus", "F", BuildModeFocus)
 	Add("#beatrun.buildmode.hint.drop", "END", BuildModeDropToFloor)
 
-	if ent ~= playerstart then
-		Add("#beatrun.buildmode.action.copy", "CTRL+D", function() buildmodeinputs[KEY_D](true) end)
+	if ent:GetClass() ~= "br_spawn" then Add("#beatrun.buildmode.action.copy", "CTRL+D", function() buildmodeinputs[KEY_D](true) end) end
+	if ent:GetClass() == "prop_physics" then Add("#beatrun.buildmode.action.highlight", "T", buildmodeinputs[KEY_T]) end
+	if ent:IsNPC() then Add("#beatrun.buildmode.hint.toggleai", "I", buildmodeinputs[KEY_I]) end
 
-		if ent:GetClass() == "prop_physics" then Add("#beatrun.buildmode.action.highlight", "T", buildmodeinputs[KEY_T]) end
-		if ent:IsNPC() then Add("#beatrun.buildmode.hint.toggleai", "I", buildmodeinputs[KEY_I]) end
-
-		Add("#beatrun.buildmode.action.delete", "DEL", buildmodeinputs[KEY_DELETE])
-		Add("#beatrun.buildmode.action.hide", "SHIFT+H", function() BuildModeForSelected(BuildModeSetHidden) end)
-	end
-
+	Add("#beatrun.buildmode.action.delete", "DEL", buildmodeinputs[KEY_DELETE])
+	Add("#beatrun.buildmode.action.hide", "SHIFT+H", function() BuildModeForSelected(BuildModeSetHidden) end)
 	Add("#beatrun.buildmode.action.lock", "SHIFT+L", function() BuildModeForSelected(BuildModeSetLocked) end)
 
 	UI.StyleMenu(menu, "BeatrunEditor")
@@ -1628,8 +1615,6 @@ local function ObjectRows()
 		table.insert(groups[key], { object = object, name = name, order = order })
 	end
 
-	Add("course", L("beatrun.buildmode.spawn"), { spawn = true, index = -1 }, 0)
-
 	for _, object in ipairs(objectList.objects) do
 		local id = object.id
 
@@ -1644,6 +1629,8 @@ local function ObjectRows()
 
 		if object.cpnum then
 			Add("course", L("beatrun.buildmode.checkpoint"):format(object.cpnum), object, object.cpnum)
+		elseif id == "br_spawn" then
+			Add("course", items[id].name, object, 0)
 		else
 			Add(items[id].category, items[id].name, object, 0)
 		end
@@ -1685,7 +1672,7 @@ end)
 local function SelectObject(object, focus, add)
 	local campos, _, camang = BuildModeGetCamera()
 
-	local ent = object.spawn and playerstart or Entity(object.index)
+	local ent = Entity(object.index)
 
 	if BuildModeIndex ~= 0 then SelectItem(0) end
 
@@ -1763,11 +1750,11 @@ local function BuildObjectList()
 
 		local cx, cy = list:CursorPos()
 		local row = rows[math.floor(cy / rowH) + 1]
-		local ent = row and row.object and (row.object.spawn and playerstart or Entity(row.object.index))
+		local ent = row and row.object and Entity(row.object.index)
 		local column = cx > list:GetWide() - rowH and "lock" or cx > list:GetWide() - rowH * 2 and "hide"
 
-		-- The spawn can't be hidden, and a far entity isn't on the client yet
-		if not IsValid(ent) or column == "hide" and ent == playerstart then column = nil end
+		-- A far entity isn't on the client yet
+		if not IsValid(ent) then column = nil end
 
 		return row, column, ent
 	end
@@ -1805,7 +1792,7 @@ local function BuildObjectList()
 
 				draw.SimpleText((collapsed and "+ " or "- ") .. row.header, "BeatrunEditor", 0, top + rowH / 2, row == hovered and theme.text.primary or theme.text.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 			else
-				local ent = row.object.spawn and playerstart or Entity(row.object.index)
+				local ent = Entity(row.object.index)
 				local owner = IsValid(ent) and BuildModeTakenBy(ent)
 				local selected = IsValid(ent) and buildmode_selected[ent]
 
@@ -1820,7 +1807,7 @@ local function BuildObjectList()
 				draw.SimpleText(row.name, "BeatrunEditor", S(20), top + rowH / 2, color, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
 				if IsValid(ent) then
-					if (hidden or row == hovered) and ent ~= playerstart then DrawRowIcon(hidden and "hide" or "show", w - rowH * 2, top, hidden) end
+					if hidden or row == hovered then DrawRowIcon(hidden and "hide" or "show", w - rowH * 2, top, hidden) end
 					if locked or row == hovered then DrawRowIcon(locked and "lock" or "unlock", w - rowH, top, locked) end
 				end
 
@@ -1833,7 +1820,7 @@ local function BuildObjectList()
 	local function SelectListed(object)
 		local ent = Entity(object.index)
 
-		if not object.spawn and BuildModeCanSelect(ent) then buildmode_selected[ent] = true end
+		if BuildModeCanSelect(ent) then buildmode_selected[ent] = true end
 	end
 
 	local function SelectRange(from, to, add)

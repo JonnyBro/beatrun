@@ -16,7 +16,7 @@ local hovered, active = nil, nil
 
 local function EntityCenter(ent)
 	-- A checkpoint is 10000 units tall, and the box of a laser includes its beam
-	if ent:GetClass() == "tt_cp" or ent:GetClass() == "br_laser" or ent:IsNPC() or ent == playerstart then return ent:GetPos() end
+	if ent:GetClass() == "tt_cp" or ent:GetClass() == "br_laser" or ent:GetClass() == "br_spawn" or ent:IsNPC() then return ent:GetPos() end
 
 	return ent:LocalToWorld(ent:OBBCenter())
 end
@@ -280,22 +280,6 @@ end
 local function ApplyTransform(ents, change)
 	surface.PlaySound("buttonclick.ogg")
 
-	-- The spawn isn't an entity on the server
-	local spawn = ents[playerstart]
-	ents[playerstart] = nil
-
-	if spawn then
-		if not change.copy then
-			local pos, ang = BuildModeTransform(spawn.pos, spawn.ang, change.pivot, change.axis, change.deg, change.delta)
-
-			BuildModeSetSpawn(pos, ang.y)
-		end
-
-		BuildModeStopPreview(playerstart)
-	end
-
-	if table.IsEmpty(ents) then return end
-
 	net.Start("BuildMode_Transform")
 		for _, vec in ipairs({ change.pivot, change.axis, change.delta }) do
 			net.WriteFloat(vec.x)
@@ -339,7 +323,7 @@ local function FloorDistance(ent)
 
 	if ent:GetClass() == "prop_physics" then
 		mins, maxs = BuildModeWorldBox(pos, ent:GetAngles(), ent:GetRenderBounds())
-	elseif ent:GetClass() ~= "tt_cp" and ent:GetClass() ~= "br_laser" and not ent:IsNPC() and ent ~= playerstart then
+	elseif ent:GetClass() ~= "tt_cp" and ent:GetClass() ~= "br_laser" and ent:GetClass() ~= "br_spawn" and not ent:IsNPC() then
 		mins, maxs = ent:GetRotatedAABB(ent:OBBMins(), ent:OBBMaxs())
 		mins, maxs = mins + pos, maxs + pos
 	end

@@ -26,7 +26,7 @@ function BuildModeSendSelection()
 	local count, changed = 0, false
 
 	for ent, _ in pairs(buildmode_selected) do
-		if IsValid(ent) and ent ~= playerstart then
+		if IsValid(ent) then
 			count = count + 1
 			changed = changed or not sentselection[ent]
 		end
@@ -40,7 +40,7 @@ function BuildModeSendSelection()
 		net.WriteUInt(count, 16)
 
 		for ent, _ in pairs(buildmode_selected) do
-			if IsValid(ent) and ent ~= playerstart then
+			if IsValid(ent) then
 				sentselection[ent] = true
 
 				net.WriteUInt(ent:EntIndex(), 16)

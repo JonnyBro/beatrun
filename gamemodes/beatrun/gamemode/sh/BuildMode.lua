@@ -24,6 +24,7 @@ for _, v in ipairs(file.Find(blocksdir_s, "GAME")) do
 end
 
 buildmode_entmodels = {
+	br_spawn = "models/editor/playerstart.mdl",
 	br_swingpipe = "models/parkoursource/pipe_standard.mdl",
 	br_ladder = "models/maxofs2d/lamp_projector.mdl",
 	br_balance = "models/maxofs2d/lamp_projector.mdl",
@@ -46,6 +47,7 @@ end
 misc = nil
 
 buildmode_ents = {
+	br_spawn = true,
 	br_swingpipe = true,
 	br_swingrope = true,
 	br_ladder = true,
@@ -228,6 +230,11 @@ end
 
 Course_StartPos = Course_StartPos or Vector()
 Course_StartAng = Course_StartAng or 0
+
+-- The format has no flag for it: zeros mean that players start at the spawns of the map
+function BuildModeHasSpawn() return Course_StartPos ~= vector_origin end
+
+function BuildModeFindSpawn() return ents.FindByClass("br_spawn")[1] end
 
 COURSE_MAX_SIZE = 16 * 1024 * 1024
 local COURSE_MAX_ELEMENTS = 4096

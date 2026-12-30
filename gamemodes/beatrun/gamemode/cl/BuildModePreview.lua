@@ -6,9 +6,6 @@ local models = {}
 local dummies = {}
 
 local function SetHidden(ent, hide)
-	-- The spawn is always drawn by hand
-	if ent == playerstart then return end
-
 	ent:SetNoDraw(hide)
 
 	-- Ladders and balance beams draw with separate models
@@ -189,8 +186,6 @@ function BuildModeDrawPlaced(class, pos, ang, start)
 end
 
 function BuildModeSetHidden(ent, hide)
-	if ent == playerstart then return end
-
 	BuildModeHidden[ent] = hide or nil
 	if hide then buildmode_selected[ent] = nil end
 

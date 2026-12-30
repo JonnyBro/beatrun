@@ -8,7 +8,6 @@ util.AddNetworkString("BuildMode_Delete")
 util.AddNetworkString("BuildMode_Highlight")
 util.AddNetworkString("BuildMode_ReadSave")
 util.AddNetworkString("BuildMode_Checkpoint")
-util.AddNetworkString("BuildMode_SetSpawn")
 util.AddNetworkString("BuildMode_ReadCourse")
 util.AddNetworkString("BuildMode_SaveCourse")
 util.AddNetworkString("BuildMode_Sync")
@@ -59,6 +58,9 @@ function Course_Stop(len, ply)
 	end
 
 	game.CleanUpMap()
+
+	-- After the last autosave, it still needs the spawn
+	Course_StartPos:Zero()
 	Course_Sync()
 end
 
@@ -350,19 +352,36 @@ local REVERT_OP = {
 	move = "setpos",
 	highlight = "togglehr",
 	ai = "toggleai",
-	property = "setproperty",
-	spawn = "setspawn"
+	property = "setproperty"
 }
 
 local editseq = 0
-local spawnedits = {}
+
+-- Players start at Course_StartPos, the entity is only for the builders
+local function UpdateSpawn()
+	local ent = BuildModeFindSpawn()
+	local pos = ent and ent:GetPos() or Vector()
+	local ang = ent and ent:GetAngles().y or Course_StartAng
+
+	-- Zeros mean that there is no spawn
+	if ent and pos == vector_origin then pos.z = 1 end
+
+	-- The engine can change 270 to -90, that would give the course a new ID
+	if pos == Course_StartPos and math.abs(math.AngleDifference(ang, Course_StartAng)) < 0.01 then return end
+
+	Course_StartPos:Set(pos)
+	Course_StartAng = ang
+
+	Course_Sync()
+end
 
 -- Remembers who changed the entities last, so an undo doesn't revert someone else's work
 local function StampAction(ply, action)
 	editseq = editseq + 1
 	action.seq = editseq
 
-	if action.spawnpos then spawnedits[ply:UserID()] = editseq end
+	-- The edit itself can come after this
+	timer.Simple(0, UpdateSpawn)
 
 	for _, item in ipairs(action.ents or action.items or { action.ent }) do
 		local ent = istable(item) and (item.source or item.ent) or item
@@ -487,7 +506,7 @@ local function EntityPose(ent)
 end
 
 local function SetEntityPose(ent, pos, ang, endpos)
-	if ent:IsNPC() then ang = Angle(0, ang.y, 0) end
+	if ent:IsNPC() or ent:GetClass() == "br_spawn" then ang = Angle(0, ang.y, 0) end
 
 	ent:SetPos(pos)
 	ent:SetAngles(ang)
@@ -674,6 +693,9 @@ local function ApplyOperation(ply, action)
 		table.sort(action.items, function(a, b) return (a.cpnum or 0) < (b.cpnum or 0) end)
 
 		for _, snap in ipairs(action.items) do
+			-- Another builder has placed a new one
+			if snap.class == "br_spawn" and BuildModeFindSpawn() then continue end
+
 			if snap.cpnum then
 				local cps = ents.FindByClass("tt_cp")
 				local taken = false
@@ -756,16 +778,6 @@ local function ApplyOperation(ply, action)
 				count = count + 1
 			end
 		end
-	elseif action.op == "setspawn" and not EditedByOthers(ply, action, spawnedits) then
-		inverse.op = "setspawn"
-		inverse.spawnpos = Vector(Course_StartPos)
-		inverse.spawnang = Course_StartAng
-
-		Course_StartPos:Set(action.spawnpos)
-		Course_StartAng = action.spawnang
-		count = 1
-
-		Course_Sync()
 	end
 
 	timer.Simple(0, LoadCheckpoints)
@@ -991,7 +1003,7 @@ net.Receive("BuildMode_Play", function(len, ply)
 		return
 	end
 
-	if Course_StartPos == vector_origin then return end
+	UpdateSpawn()
 
 	-- Not LoadCheckpoints: it resets the runs of other players
 	table.Empty(Checkpoints)
@@ -1047,6 +1059,22 @@ net.Receive("BuildMode_Place", function(len, ply)
 	else
 		if not buildmode_ents[prop] then return end
 
+		if prop == "br_spawn" then
+			ang = Angle(0, ang.y, 0)
+
+			local spawn = BuildModeFindSpawn()
+
+			-- There can be only one, so it moves
+			if spawn then
+				if not CanEdit(ply, spawn) then return end
+
+				PushUndo(ply, { kind = "move", items = { EntityPose(spawn) } })
+				SetEntityPose(spawn, vec, ang)
+
+				return
+			end
+		end
+
 		a = ents.Create(prop)
 		local prespawn = entplacefunc_prespawn[prop]
 
@@ -1075,7 +1103,7 @@ local function CopyEntities(list)
 	local cpnum = table.maxn(Checkpoints)
 
 	for _, v in pairs(list) do
-		if not IsBuildEntity(v) then continue end
+		if not IsBuildEntity(v) or v:GetClass() == "br_spawn" then continue end
 
 		local snap = SnapshotEntity(v)
 		snap.pos = v:GetPos()
@@ -1222,29 +1250,6 @@ end
 
 local function NotifyOutsideMap(ply) BeatrunNotify(ply, "#beatrun.buildmode.outsidemap", NOTIFY_ERROR, 4) end
 
-net.Receive("BuildMode_SetSpawn", function(len, ply)
-	if not ply.BuildMode then return end
-
-	local x = net.ReadFloat()
-	local y = net.ReadFloat()
-	local z = net.ReadFloat()
-	local ang = net.ReadFloat()
-
-	if IsPosOutsideMap(Vector(x, y, z)) or ang ~= ang or math.abs(ang) == inf then
-		NotifyOutsideMap(ply)
-
-		-- The client has already moved it
-		return Course_Sync(ply)
-	end
-
-	PushUndo(ply, { kind = "spawn", spawnpos = Vector(Course_StartPos), spawnang = Course_StartAng })
-
-	Course_StartPos:SetUnpacked(x, y, z)
-	Course_StartAng = ang
-
-	Course_Sync()
-end)
-
 net.Receive("BuildMode_EditCourse", function(len, ply) ply.BuildModeEditCourse = net.ReadBool() end)
 
 function Beatrun_ReadCourseNet(len, ply)
@@ -1346,7 +1351,7 @@ function Beatrun_ReadCourse(data, id)
 	if entities then
 		for _, v in ipairs(entities) do
 			-- Old courses have their checkpoints here too, without a number
-			if v.ent == "tt_cp" then continue end
+			if v.ent == "tt_cp" or v.ent == "br_spawn" then continue end
 
 			local a = ents.Create(v.ent)
 			if not IsValid(a) then continue end
@@ -1368,6 +1373,13 @@ function Beatrun_ReadCourse(data, id)
 
 	for _, v in ipairs(spawnables) do
 		SpawnSpawnable(v.id, v.pos, v.ang, v.weapon, v.noai)
+	end
+
+	if pos ~= vector_origin then
+		local a = ents.Create("br_spawn")
+		a:SetPos(pos)
+		a:SetAngles(Angle(0, ang, 0))
+		a:Spawn()
 	end
 
 	Course_StartPos:Set(pos)
@@ -1395,6 +1407,8 @@ end
 net.Receive("BuildMode_ReadCourse", Beatrun_ReadCourseNet)
 
 function CourseData(name, speed)
+	UpdateSpawn()
+
 	-- [1] = Props, [2] = Checkpoints, [3] = Starting pos, [4] = Starting angle, [5] = Name, [6] = Entities, [7] = Restricted player's speed (0 = unrestricted), [8] = Vehicles and NPCs
 	local save = { {}, {}, Course_StartPos, Course_StartAng, name or os.date("%H:%M:%S - %Y/%m/%d", os.time()), {}, speed or 0, {} }
 
@@ -1423,7 +1437,7 @@ function CourseData(name, speed)
 					ang = v:GetAngles(),
 					hr = hr
 				})
-			elseif buildmode_ents[class] and class ~= "tt_cp" then
+			elseif buildmode_ents[class] and class ~= "tt_cp" and class ~= "br_spawn" then
 				local index = table.insert(save[6], {
 					ent = class,
 					pos = v:GetPos(),
@@ -1466,7 +1480,7 @@ local function CourseWarnings(save, ply)
 		Warn("invalid", err)
 	end
 
-	if Course_StartPos == vector_origin then
+	if not BuildModeHasSpawn() then
 		Warn("nospawn")
 	else
 		-- Raised, so slopes and steps under the spawn don't count

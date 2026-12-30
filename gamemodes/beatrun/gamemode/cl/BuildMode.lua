@@ -41,8 +41,6 @@ local pickpad = Vector(8, 8, 8)
 local cpmins, cpmaxs = Vector(-24, -24, 0), Vector(24, 24, 48)
 
 -- Traces miss thin ziplines and hit huge checkpoints, so course entities are checked by their boxes
-local spawnmins, spawnmaxs = Vector(-16, -16, 0), Vector(16, 16, 72)
-
 local function PickEntity(silent)
 	local dir = CursorVector() * 100000
 
@@ -69,9 +67,6 @@ local function PickEntity(silent)
 			if fraction and fraction > 0 and fraction < closest then picked, closest = ent, fraction end
 		end
 	end
-
-	local _, _, fraction = util.IntersectRayWithOBB(campos, dir, Course_StartPos, angle_zero, spawnmins, spawnmaxs)
-	if fraction and fraction > 0 and fraction < closest and not BuildModeLocked[playerstart] then picked, closest = playerstart, fraction end
 
 	local owner = picked and BuildModeTakenBy(picked)
 	if not owner then return picked, campos + dir * closest end
@@ -243,10 +238,6 @@ buildmode_selected = {}
 
 local keytime = 0
 
-playerstart = IsValid(playerstart) and playerstart or ClientsideModel("models/editor/playerstart.mdl")
-playerstart:SetNoDraw(true)
-
-local playerstartang = Angle()
 local ZiplineStart = nil
 local ziplinemins = Vector(-8, -8, -8)
 local ziplinemaxs = Vector(8, 8, 8)
@@ -454,7 +445,9 @@ function BuildModeGhost()
 	GhostModel:SetPos(BuildModePos)
 	GhostModel:SetAngles(BuildModeAngle)
 
-	if buildmode_ents[BuildModeIndex] then
+	if BuildModeIndex == "br_spawn" then
+		BuildModeDrawPlaced("br_spawn", CursorTrace().HitPos, Angle(0, camang.y + BuildModeAngle.y, 0))
+	elseif buildmode_ents[BuildModeIndex] then
 		-- A checkpoint is placed right under the cursor
 		local placepos = BuildModeIndex == "tt_cp" and CursorTrace().HitPos or BuildModePos
 
@@ -487,27 +480,35 @@ function BuildModeGhost()
 	render.DrawLine(tracer.StartPos + eyeang:Forward() * 5, ghostpos, axiscolors[3])
 end
 
-function BuildModeSetSpawn(pos, ang)
-	net.Start("BuildMode_SetSpawn")
+-- There can be only one, so this moves it if it's already placed
+local function PlaceSpawn()
+	local spawn = BuildModeFindSpawn()
+
+	if spawn then
+		if BuildModeLocked[spawn] then return BeatrunUI.Notify("#beatrun.buildmode.spawnlocked", NOTIFY_ERROR, 3) end
+
+		local owner = BuildModeTakenBy(spawn)
+		if owner then return BuildModeNotifyTaken(owner) end
+	end
+
+	local pos = CursorTrace().HitPos
+
+	net.Start("BuildMode_Place")
+		net.WriteUInt(65535, 16)
+		net.WriteString("br_spawn")
 		net.WriteFloat(pos.x)
 		net.WriteFloat(pos.y)
 		net.WriteFloat(pos.z)
-		net.WriteFloat(ang)
+		net.WriteAngle(Angle(0, camang.y + BuildModeAngle.y, 0))
 	net.SendToServer()
 
-	Course_StartPos:Set(pos)
-	Course_StartAng = ang
-end
+	surface.PlaySound("buttonclick.ogg")
 
-function BuildModePlayerStart()
-	-- Drawn by the preview while it's being moved
-	if playerstart:GetRenderOrigin() then return end
+	BuildModeIndex = 0
+	BuildModeUpdateGhost()
 
-	playerstartang.y = Course_StartAng
-
-	playerstart:SetPos(Course_StartPos)
-	playerstart:SetAngles(playerstartang)
-	playerstart:DrawModel()
+	-- The button is still held, it shouldn't start a box
+	pressedui = true
 end
 
 local courseholder = {}
@@ -783,17 +784,6 @@ buildmodeinputs = {
 
 		BuildModePlaceDelay = CurTime() + 0.05
 	end,
-	[KEY_S] = function()
-		if camcontrol then return end
-
-		if BuildModeLocked[playerstart] then
-			BeatrunUI.Notify("#beatrun.buildmode.spawnlocked", NOTIFY_ERROR, 3)
-
-			return
-		end
-
-		BuildModeSetSpawn(CursorTrace().HitPos, camang.y)
-	end,
 	[KEY_D] = function(ignorecombo)
 		local shift = input.IsKeyDown(KEY_LSHIFT)
 		local ctrl = input.IsKeyDown(KEY_LCONTROL) or input.IsKeyDown(KEY_RCONTROL)
@@ -807,7 +797,7 @@ buildmodeinputs = {
 			for k, _ in pairs(buildmode_selected) do
 				if buildmode_ents[k:GetClass()] then
 					table.insert(ents, k)
-				elseif k ~= playerstart then
+				else
 					table.insert(props, k)
 				end
 			end
@@ -825,7 +815,7 @@ buildmodeinputs = {
 			local props = {}
 
 			for k, _ in pairs(buildmode_selected) do
-				if k ~= playerstart then table.insert(props, k) end
+				table.insert(props, k)
 
 				buildmode_selected[k] = nil
 			end
@@ -983,6 +973,7 @@ buildmodeinputsmouse = {
 		CloseDermaMenus()
 
 		if BuildModeGizmoPress() then return end
+		if BuildModeIndex == "br_spawn" then return PlaceSpawn() end
 
 		if BuildModeSpawnable(BuildModeIndex) then
 			if CurTime() < BuildModePlaceDelay then return end
@@ -1211,7 +1202,7 @@ function BuildModeCalcView(ply)
 end
 
 function BuildModePlay()
-	if BuildMode and Course_StartPos == vector_origin then return BeatrunUI.Notify("#beatrun.buildmode.play.nospawn", NOTIFY_ERROR, 5) end
+	if BuildMode and not BuildModeHasSpawn() then BeatrunUI.Notify("#beatrun.buildmode.play.nospawn", NOTIFY_HINT, 8) end
 
 	net.Start("BuildMode_Play")
 	net.SendToServer()
@@ -1413,7 +1404,8 @@ function BuildModeHUDPaint()
 		if not BuildModeHidden[v] then BuildModeDrawWorldTag(v:GetPos(), language.GetPhrase("beatrun.buildmode.checkpoint"):format(v:GetCPNum()) .. BuildModeSplitText(v), BEATRUN_ACCENT) end
 	end
 
-	BuildModeDrawWorldTag(Course_StartPos, language.GetPhrase("beatrun.buildmode.spawn"), color_white)
+	local spawn = BuildModeFindSpawn()
+	if spawn and not BuildModeHidden[spawn] then BuildModeDrawWorldTag(spawn:GetPos(), language.GetPhrase("beatrun.buildmode.spawn"), color_white) end
 
 	for _, v in ipairs(buildmode_placed) do
 		if IsValid(v) and v:IsNPC() and not BuildModeHidden[v] and BuildModeEntitySpawnable(v) then
@@ -1598,7 +1590,7 @@ net.Receive("BuildMode", function()
 			flymode = false
 
 			-- The new position of the player isn't here yet
-			if edit and Course_StartPos ~= vector_origin then
+			if edit and BuildModeHasSpawn() then
 				campos = Course_StartPos + Vector(0, 0, 64)
 				camang = Angle(0, Course_StartAng, 0)
 			end
@@ -1620,7 +1612,6 @@ net.Receive("BuildMode", function()
 
 		hook.Add("PostDrawTranslucentRenderables", "BuildModeGhost", BuildModeGhost)
 		hook.Add("PostDrawTranslucentRenderables", "BuildModeSelect", BuildModeSelect)
-		hook.Add("PostDrawTranslucentRenderables", "BuildModePlayerStart", BuildModePlayerStart)
 		hook.Add("PostDrawTranslucentRenderables", "BuildModeGizmo", BuildModeGizmo)
 		hook.Add("PlayerBindPress", "BuildModeInput", BuildModeInput)
 		hook.Add("StartCommand", "BuildModeCommand", BuildModeCommand)
@@ -1649,7 +1640,6 @@ net.Receive("BuildMode", function()
 
 		hook.Remove("PostDrawTranslucentRenderables", "BuildModeGhost")
 		hook.Remove("PostDrawTranslucentRenderables", "BuildModeSelect")
-		hook.Remove("PostDrawTranslucentRenderables", "BuildModePlayerStart")
 		hook.Remove("PostDrawTranslucentRenderables", "BuildModeGizmo")
 		hook.Remove("PlayerBindPress", "BuildModeInput")
 		hook.Remove("StartCommand", "BuildModeCommand")
