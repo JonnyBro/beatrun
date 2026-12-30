@@ -22,13 +22,19 @@ function ENT:SetupDataTables()
 	self:NetworkVar("Vector", 1, "EndPos")
 end
 
+-- Players and other lasers don't stop the beam, or they would protect everyone behind them
+local function BeamFilter(ent)
+	return not ent:IsPlayer() and ent:GetClass() ~= "br_laser"
+end
+
+function ENT:FindEnd()
+	return util.QuickTrace(self:GetPos(), self:GetAngles():Up() * self.LaserLength, BeamFilter).HitPos
+end
+
 function ENT:Initialize()
-	local entstable = player.GetAll()
-	local ang = self:GetAngles()
+	-- The client may not have the props yet, its own trace would go through them
+	if SERVER then self:SetEndPos(self:FindEnd()) end
 
-	entstable[#entstable + 1] = self
-
-	self:SetEndPos(util.QuickTrace(self:GetPos(), ang:Up() * self.LaserLength, entstable).HitPos)
 	self:SetModel(self.Model)
 
 	local mins, maxs = Vector(0, -1, -1), Vector(0, 1, self:GetPos():Distance(self:GetEndPos()))
@@ -53,25 +59,23 @@ end
 function ENT:Think()
 	if CLIENT then return end
 
-	local ang = self:GetAngles()
+	local pos, endpos = self:GetPos(), self:FindEnd()
 
-	local tr = util.QuickTrace(self:GetPos(), ang:Up() * self.LaserLength, self)
+	self:SetEndPos(endpos)
 
-	self:SetEndPos(tr.HitPos)
+	for _, ply in ipairs(player.GetAll()) do
+		if not ply:Alive() or ply.BuildMode or ply:InVehicle() or ply:HasGodMode() or cvars.Bool("sbox_godmode", false) then continue end
 
-	local hitEnt = tr.Entity
+		if util.IntersectRayWithOBB(pos, endpos - pos, ply:GetPos(), angle_zero, ply:OBBMins(), ply:OBBMaxs()) then
+			local dmginfo = DamageInfo()
+				dmginfo:SetAttacker(self)
+				dmginfo:SetInflictor(self)
+				dmginfo:SetDamage(math.huge)
+				dmginfo:SetDamageType(DMG_DISSOLVE)
+			ply:TakeDamageInfo(dmginfo)
 
-	if IsValid(hitEnt) and hitEnt:IsPlayer() then
-		if hitEnt:Health() <= 0 or hitEnt:HasGodMode() or cvars.Bool("sbox_godmode", false) then return end
-
-		local dmginfo = DamageInfo()
-			dmginfo:SetAttacker(self)
-			dmginfo:SetInflictor(self)
-			dmginfo:SetDamage(math.huge)
-			dmginfo:SetDamageType(DMG_DISSOLVE)
-		hitEnt:TakeDamageInfo(dmginfo)
-
-		hitEnt:EmitSound("bigspark" .. math.random(1, 2) .. ".ogg")
+			ply:EmitSound("bigspark" .. math.random(1, 2) .. ".ogg")
+		end
 	end
 
 	self:NextThink(CurTime())
