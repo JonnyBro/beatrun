@@ -616,6 +616,68 @@ local function MakeTabBar(parent, height)
 	return bar
 end
 
+-- A column of sections on the left. The search is there only if searchText is set
+local function MakeSidebar(parent, searchText)
+	local sidebar = vgui.Create("DPanel", parent)
+	sidebar:SetWide(S(330))
+	sidebar:Dock(LEFT)
+	sidebar:DockPadding(0, S(8), 1, S(16))
+	sidebar.Paint = function(_, w, h)
+		surface.SetDrawColor(CurrentTheme().border)
+		surface.DrawLine(w - 1, 0, w - 1, h)
+	end
+
+	if searchText then
+		sidebar.search = MakeTextEntry(sidebar, L(searchText))
+		sidebar.search:SetUpdateOnType(true)
+		sidebar.search:Dock(TOP)
+		sidebar.search:DockMargin(S(12), S(8), S(12), S(4))
+	end
+
+	local buttons = MakeScroll(sidebar)
+
+	function sidebar:AddGroup(label)
+		local title = MakeLabel(buttons, label, "BeatrunUISmall", CurrentTheme().accent)
+		title:Dock(TOP)
+		title:DockMargin(S(12), S(14), 0, S(4))
+	end
+
+	function sidebar:AddButton(label, onClick, isActive)
+		local btn = vgui.Create("DButton", buttons)
+		btn:SetText(label)
+		btn:SetFont("BeatrunUI")
+		btn:SetCursor("hand")
+		btn:SetContentAlignment(4)
+		btn:SetTextInset(S(24), 0)
+		btn:SetTall(S(32))
+		btn:Dock(TOP)
+		btn.DoClick = onClick
+
+		btn.Paint = function(self, w, h)
+			local theme = CurrentTheme()
+			local active = isActive and isActive()
+
+			if not self:IsEnabled() then
+				self:SetCursor("arrow")
+				self:SetTextColor(ColorAlpha(theme.text.muted, 90))
+			else
+				self:SetTextColor(active and theme.text.primary or self:IsHovered() and theme.accent or theme.text.muted)
+			end
+
+			if active then
+				surface.SetDrawColor(theme.panels.secondary)
+				surface.DrawRect(0, 0, w, h)
+				surface.SetDrawColor(theme.accent)
+				surface.DrawRect(0, 0, S(3), h)
+			end
+		end
+
+		return btn
+	end
+
+	return sidebar
+end
+
 local function StyleMenu(menu, font)
 	menu.Paint = function(_, w, h)
 		local theme = CurrentTheme()
@@ -881,6 +943,7 @@ BeatrunUI = {
 	StyleMenu = StyleMenu,
 	MakeSlider = MakeSlider,
 	MakeTabBar = MakeTabBar,
+	MakeSidebar = MakeSidebar,
 	MakeKeyHint = MakeKeyHint,
 	StyleCheckBox = StyleCheckBox,
 	IsCursorOverUI = IsCursorOverUI,

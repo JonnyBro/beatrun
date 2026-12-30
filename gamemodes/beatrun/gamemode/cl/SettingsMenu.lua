@@ -1,8 +1,7 @@
 local UI = BeatrunUI
 local S, L = UI.S, UI.L
 
-local Frame
-local CurrentPage = "hud"
+local CurrentPage = "movement"
 
 local function ChangeConvar(convar, value)
 	net.Start("Beatrun_ChangeConvar")
@@ -20,10 +19,52 @@ local GAMEMODES = {
 
 local PAGES = {
 	{
-		key = "hud",
-		label = "#beatrun.toolsmenu.hud.name",
+		key = "movement",
+		label = "#beatrun.settings.page.movement",
+		group = "#beatrun.settings.group.game",
 		items = {
-			{ type = "theme" },
+			{ type = "check", convar = "Beatrun_AutoSprint", label = "#beatrun.toolsmenu.gameplay.autosprint", desc = "#beatrun.toolsmenu.gameplay.autosprintdesc" },
+			{ type = "check", convar = "Beatrun_AutoHandSwitching", label = "#beatrun.toolsmenu.gameplay.autohandswitch", desc = "#beatrun.toolsmenu.gameplay.autohandswitchdesc" },
+			{ type = "check", convar = "Beatrun_QuickturnGround", label = "#beatrun.toolsmenu.gameplay.quickturnground", desc = "#beatrun.toolsmenu.gameplay.quickturngrounddesc" },
+			{ type = "check", convar = "Beatrun_QuickturnHandsOnly", label = "#beatrun.toolsmenu.gameplay.quickturnhandsonly", desc = "#beatrun.toolsmenu.gameplay.quickturnhandsonlydesc" },
+			{ type = "check", convar = "Beatrun_PuristMode", label = "#beatrun.toolsmenu.gameplay.puristmode", desc = "#beatrun.toolsmenu.gameplay.puristmodedesc" },
+			{ type = "check", convar = "Beatrun_DisableGrapple", label = "#beatrun.toolsmenu.gameplay.disablegrapple", desc = "#beatrun.toolsmenu.gameplay.disablegrappledesc" }
+		}
+	},
+	{
+		key = "body",
+		label = "#beatrun.settings.page.body",
+		group = "#beatrun.settings.group.game",
+		items = {
+			{ type = "combo", convar = "Beatrun_AnimSet", label = "#beatrun.toolsmenu.gameplay.animset", choices = {
+				{ "#beatrun.toolsmenu.gameplay.animset1", 0 },
+				{ "#beatrun.toolsmenu.gameplay.animset2", 1 }
+			} },
+			{ type = "check", convar = "Beatrun_CatalystCoil", label = "#beatrun.toolsmenu.gameplay.catalystcoil", desc = "#beatrun.toolsmenu.gameplay.catalystcoildesc" },
+			{ type = "check", convar = "Beatrun_WallBrace", label = "#beatrun.toolsmenu.gameplay.wallbrace", desc = "#beatrun.toolsmenu.gameplay.wallbracedesc" },
+			{ type = "check", convar = "Beatrun_HandIK", label = "#beatrun.toolsmenu.gameplay.handik", desc = "#beatrun.toolsmenu.gameplay.handikdesc" },
+			{ type = "check", convar = "Beatrun_FootIK", label = "#beatrun.toolsmenu.gameplay.footik", desc = "#beatrun.toolsmenu.gameplay.footikdesc" }
+		}
+	},
+	{
+		key = "sound",
+		label = "#beatrun.settings.page.sound",
+		group = "#beatrun.settings.group.game",
+		items = {
+			{ type = "check", convar = "Beatrun_FaithVO", label = "#beatrun.toolsmenu.gameplay.faithvo", desc = "#beatrun.toolsmenu.gameplay.faithvodesc" },
+			{ type = "check", convar = "Beatrun_Wind", label = "#beatrun.toolsmenu.gameplay.wind", desc = "#beatrun.toolsmenu.gameplay.winddesc" },
+			{ type = "check", convar = "Beatrun_TotsugekiAudio", label = "#beatrun.toolsmenu.moves.totsugekiaudio", desc = "#beatrun.toolsmenu.moves.totsugekiaudiodesc" },
+			{ type = "title", label = "#beatrun.settings.death" },
+			{ type = "check", convar = "Beatrun_StopDeathSound", label = "#beatrun.toolsmenu.gameplay.stopdeathsound", desc = "#beatrun.toolsmenu.gameplay.stopdeathsounddesc" },
+			{ type = "check", convar = "Beatrun_DeathBlackScreen", label = "#beatrun.toolsmenu.gameplay.deathblackscreen", desc = "#beatrun.toolsmenu.gameplay.deathblackscreendesc" }
+		}
+	},
+	{
+		key = "interface",
+		label = "#beatrun.settings.page.interface",
+		group = "#beatrun.settings.group.screen",
+		items = {
+			{ type = "theme", label = "#beatrun.coursesmenu.settings.theme" },
 			{ type = "check", convar = "Beatrun_GlobalDermaSkin", optional = true, label = "#beatrun.settings.globalskin", desc = "#beatrun.settings.globalskindesc" },
 			{ type = "check", convar = "Beatrun_HUDDynamic", label = "#beatrun.toolsmenu.hud.dynamic", desc = "#beatrun.toolsmenu.hud.dynamicdesc" },
 			{ type = "check", convar = "Beatrun_HUDSway", label = "#beatrun.toolsmenu.hud.sway", desc = "#beatrun.toolsmenu.hud.swaydesc" },
@@ -34,7 +75,17 @@ local PAGES = {
 				{ "#beatrun.toolsmenu.hud.hidden1", 1 },
 				{ "#beatrun.toolsmenu.hud.hidden2", 2 }
 			} },
-			{ type = "title", label = "#beatrun.toolsmenu.hud.showspeedometer" },
+			{ type = "title", label = "#beatrun.settings.colors" },
+			{ type = "color", convar = "Beatrun_HUDTextColor", label = "#beatrun.toolsmenu.hud.textcolor" },
+			{ type = "color", convar = "Beatrun_HUDCornerColor", label = "#beatrun.toolsmenu.hud.cornercolor" },
+			{ type = "color", convar = "Beatrun_HUDFloatingXPColor", label = "#beatrun.toolsmenu.hud.floatxpcolor" }
+		}
+	},
+	{
+		key = "speedometer",
+		label = "#beatrun.settings.page.speedometer",
+		group = "#beatrun.settings.group.screen",
+		items = {
 			{ type = "check", convar = "Beatrun_ShowSpeedometer", label = "#beatrun.toolsmenu.hud.showspeedometer", desc = "#beatrun.toolsmenu.hud.showspeedometerdesc" },
 			{ type = "combo", convar = "Beatrun_SpeedometerMode", label = "#beatrun.toolsmenu.hud.speedometermode", choices = {
 				{ "#beatrun.toolsmenu.hud.speedometermode1", 1 },
@@ -51,15 +102,16 @@ local PAGES = {
 			} },
 			{ type = "slider", convar = "Beatrun_KeystrokesXOffset", label = "#beatrun.toolsmenu.hud.keystrokes_x_offset", min = 0, max = ScrW },
 			{ type = "slider", convar = "Beatrun_KeystrokesYOffset", label = "#beatrun.toolsmenu.hud.keystrokes_y_offset", min = 0, max = ScrH },
-			{ type = "title", label = "#beatrun.settings.colors" },
-			{ type = "color", convar = "Beatrun_HUDTextColor", label = "#beatrun.toolsmenu.hud.textcolor" },
-			{ type = "color", convar = "Beatrun_HUDCornerColor", label = "#beatrun.toolsmenu.hud.cornercolor" },
-			{ type = "color", convar = "Beatrun_HUDFloatingXPColor", label = "#beatrun.toolsmenu.hud.floatxpcolor" }
+			{ type = "title", label = "#beatrun.toolsmenu.extra.name" },
+			{ type = "help", label = "#beatrun.toolsmenu.extra.desc" },
+			{ type = "check", convar = "Beatrun_HUDStats", label = "#beatrun.toolsmenu.extra.stats", desc = "#beatrun.toolsmenu.extra.statsdesc" },
+			{ type = "check", convar = "Beatrun_HUDVerification", label = "#beatrun.toolsmenu.extra.speedrunsverif", desc = "#beatrun.toolsmenu.extra.speedrunsverifdesc" }
 		}
 	},
 	{
 		key = "camera",
 		label = "#beatrun.toolsmenu.camera.name",
+		group = "#beatrun.settings.group.screen",
 		items = {
 			{ type = "slider", convar = "Beatrun_FOV", label = "#beatrun.toolsmenu.camera.fov", desc = "#beatrun.toolsmenu.camera.fovdesc", min = 70, max = 120 },
 			{ type = "check", convar = "Beatrun_ViewbobStabilized", label = "#beatrun.toolsmenu.camera.stabilization", desc = "#beatrun.toolsmenu.camera.stabilizationdesc" },
@@ -68,48 +120,29 @@ local PAGES = {
 		}
 	},
 	{
-		key = "gameplay",
-		label = "#beatrun.toolsmenu.gameplay.name",
-		items = {
-			{ type = "combo", convar = "Beatrun_AnimSet", label = "#beatrun.toolsmenu.gameplay.animset", choices = {
-				{ "#beatrun.toolsmenu.gameplay.animset1", 0 },
-				{ "#beatrun.toolsmenu.gameplay.animset2", 1 }
-			} },
-			{ type = "check", convar = "Beatrun_CatalystCoil", label = "#beatrun.toolsmenu.gameplay.catalystcoil", desc = "#beatrun.toolsmenu.gameplay.catalystcoildesc" },
-			{ type = "check", convar = "Beatrun_QuickturnGround", label = "#beatrun.toolsmenu.gameplay.quickturnground", desc = "#beatrun.toolsmenu.gameplay.quickturngrounddesc" },
-			{ type = "check", convar = "Beatrun_QuickturnHandsOnly", label = "#beatrun.toolsmenu.gameplay.quickturnhandsonly", desc = "#beatrun.toolsmenu.gameplay.quickturnhandsonlydesc" },
-			{ type = "check", convar = "Beatrun_AutoHandSwitching", label = "#beatrun.toolsmenu.gameplay.autohandswitch", desc = "#beatrun.toolsmenu.gameplay.autohandswitchdesc" },
-			{ type = "check", convar = "Beatrun_AutoSprint", label = "#beatrun.toolsmenu.gameplay.autosprint", desc = "#beatrun.toolsmenu.gameplay.autosprintdesc" },
-			{ type = "check", convar = "Beatrun_PuristMode", label = "#beatrun.toolsmenu.gameplay.puristmode", desc = "#beatrun.toolsmenu.gameplay.puristmodedesc" },
-			{ type = "check", convar = "Beatrun_DisableGrapple", label = "#beatrun.toolsmenu.gameplay.disablegrapple", desc = "#beatrun.toolsmenu.gameplay.disablegrappledesc" },
-			{ type = "check", convar = "Beatrun_TotsugekiAudio", label = "#beatrun.toolsmenu.moves.totsugekiaudio", desc = "#beatrun.toolsmenu.moves.totsugekiaudiodesc" },
-			{ type = "check", convar = "Beatrun_Wind", label = "#beatrun.toolsmenu.gameplay.wind", desc = "#beatrun.toolsmenu.gameplay.winddesc" },
-			{ type = "check", convar = "Beatrun_FaithVO", label = "#beatrun.toolsmenu.gameplay.faithvo", desc = "#beatrun.toolsmenu.gameplay.faithvodesc" },
-			{ type = "check", convar = "Beatrun_DeathBlackScreen", label = "#beatrun.toolsmenu.gameplay.deathblackscreen", desc = "#beatrun.toolsmenu.gameplay.deathblackscreendesc" },
-			{ type = "check", convar = "Beatrun_StopDeathSound", label = "#beatrun.toolsmenu.gameplay.stopdeathsound", desc = "#beatrun.toolsmenu.gameplay.stopdeathsounddesc" },
-			{ type = "check", convar = "Beatrun_WallBrace", label = "#beatrun.toolsmenu.gameplay.wallbrace", desc = "#beatrun.toolsmenu.gameplay.wallbracedesc" },
-			{ type = "check", convar = "Beatrun_HandIK", label = "#beatrun.toolsmenu.gameplay.handik", desc = "#beatrun.toolsmenu.gameplay.handikdesc" },
-			{ type = "check", convar = "Beatrun_FootIK", label = "#beatrun.toolsmenu.gameplay.footik", desc = "#beatrun.toolsmenu.gameplay.footikdesc" },
-			{ type = "title", label = "#beatrun.toolsmenu.extra.name" },
-			{ type = "help", label = "#beatrun.toolsmenu.extra.desc" },
-			{ type = "check", convar = "Beatrun_HUDStats", label = "#beatrun.toolsmenu.extra.stats", desc = "#beatrun.toolsmenu.extra.statsdesc" },
-			{ type = "check", convar = "Beatrun_HUDVerification", label = "#beatrun.toolsmenu.extra.speedrunsverif", desc = "#beatrun.toolsmenu.extra.speedrunsverifdesc" }
-		}
-	},
-	{
-		key = "courses",
-		label = "#beatrun.toolsmenu.courses.name",
+		key = "run",
+		label = "#beatrun.settings.page.run",
+		group = "#beatrun.toolsmenu.courses.name",
 		items = {
 			{ type = "check", convar = "Beatrun_CourseGhost", label = "#beatrun.toolsmenu.courses.raceyourghost", desc = "#beatrun.toolsmenu.courses.raceyourghostdesc" },
 			{ type = "slider", convar = "Beatrun_CourseGhostTransparency", label = "#beatrun.toolsmenu.courses.ghosttransparency", desc = "#beatrun.toolsmenu.courses.ghosttransparencydesc", min = 0, max = 100 },
 			{ type = "check", convar = "Beatrun_FastStart", label = "#beatrun.toolsmenu.courses.faststart", desc = "#beatrun.toolsmenu.courses.faststartdesc" },
-			{ type = "check", convar = "Beatrun_CPSave", label = "#beatrun.toolsmenu.courses.checkpointsave", desc = "#beatrun.toolsmenu.courses.checkpointsavedesc" },
-			{ type = "check", convar = "Beatrun_SubmitRecords", label = "#beatrun.coursesmenu.settings.submitrecords", desc = "#beatrun.coursesmenu.settings.submitrecordsdesc" }
+			{ type = "check", convar = "Beatrun_CPSave", label = "#beatrun.toolsmenu.courses.checkpointsave", desc = "#beatrun.toolsmenu.courses.checkpointsavedesc" }
+		}
+	},
+	{
+		key = "database",
+		label = "#beatrun.coursesmenu.settings.database",
+		group = "#beatrun.toolsmenu.courses.name",
+		items = {
+			{ type = "check", convar = "Beatrun_SubmitRecords", label = "#beatrun.coursesmenu.settings.submitrecords", desc = "#beatrun.coursesmenu.settings.submitrecordsdesc" },
+			{ type = "domain", convar = "Beatrun_Domain", label = "#beatrun.coursesmenu.settings.domain" }
 		}
 	},
 	{
 		key = "server",
-		label = "#beatrun.toolsmenu.server",
+		label = "#beatrun.settings.page.rules",
+		group = "#beatrun.toolsmenu.server",
 		admin = true,
 		items = {
 			{ type = "help", label = "#beatrun.settings.serverhint" },
@@ -126,6 +159,7 @@ local PAGES = {
 	{
 		key = "moves",
 		label = "#beatrun.toolsmenu.moves.name",
+		group = "#beatrun.toolsmenu.server",
 		admin = true,
 		items = {
 			{ type = "help", label = "#beatrun.toolsmenu.moves.help" },
@@ -151,9 +185,10 @@ local PAGES = {
 	{
 		key = "gamemodes",
 		label = "#beatrun.toolsmenu.gamemodes.name",
+		group = "#beatrun.toolsmenu.server",
 		admin = true,
 		items = {
-			{ type = "gamemodes" },
+			{ type = "gamemodes", label = "#beatrun.toolsmenu.gamemodes.desc" },
 			{ type = "title", label = "#beatrun.toolsmenu.gamemodes.infection" },
 			{ type = "slider", server = true, convar = "Beatrun_InfectionStartTime", label = "#beatrun.toolsmenu.gamemodes.infectionstarttime", desc = "#beatrun.toolsmenu.gamemodes.infectiontime", min = 1, max = 20 },
 			{ type = "slider", server = true, convar = "Beatrun_InfectionGameTime", label = "#beatrun.toolsmenu.gamemodes.infectiongametime", desc = "#beatrun.toolsmenu.gamemodes.infectiontime", min = 30, max = 600 },
@@ -299,11 +334,34 @@ builders.theme = function(body)
 
 		UI.ThemeConVar:SetString(key)
 
-		CloseSettingsMenu()
-		OpenSettingsMenu()
+		UI.OpenMenu("settings")
 	end
 
 	FieldEnd(body, {})
+end
+
+builders.domain = function(body, item)
+	local cvar = GetConVar(item.convar)
+
+	FieldLabel(body, item.label)
+
+	local entry = UI.MakeTextEntry(body, cvar:GetDefault())
+	entry:SetText(cvar:GetString())
+	entry:Dock(TOP)
+
+	local function Save(value)
+		value = string.gsub(string.Trim(value), "^https://", "")
+		value = string.gsub(value, "/+$", "")
+		if value == "" then value = cvar:GetDefault() end
+
+		cvar:SetString(value)
+		entry:SetText(value)
+	end
+
+	entry.OnLoseFocus = function(self) Save(self:GetValue()) end
+	entry.OnEnter = function(_, value) Save(value) end
+
+	FieldEnd(body, item)
 end
 
 builders.color = function(body, item)
@@ -372,58 +430,124 @@ builders.gamemodes = function(body)
 	spacer.Paint = nil
 end
 
-local function BuildPage(content, page)
-	content:Clear()
+-- string.lower only knows latin letters
+local lowercase = {}
 
-	local scroll = UI.MakeScroll(content)
-	local body = scroll:GetCanvas()
-	body:DockPadding(S(20), S(16), math.max(S(20), content:GetWide() - S(680)), S(20))
+for code = 0x400, 0x42F do
+	lowercase[utf8.char(code)] = utf8.char(code + (code < 0x410 and 80 or 32))
+end
+
+local function Lower(text)
+	return (string.gsub(string.lower(text), utf8.charpattern, lowercase))
+end
+
+local function Matches(text, query)
+	return text and string.find(Lower(L(text)), query, 1, true) ~= nil
+end
+
+local function FindItems(page, query)
+	if Matches(page.label, query) then return page.items end
+
+	local found = {}
 
 	for _, item in ipairs(page.items) do
+		if item.type == "title" or item.type == "help" then continue end
+
+		if Matches(item.label, query) or Matches(item.desc, query) or item.convar and string.find(string.lower(item.convar), query, 1, true) then
+			table.insert(found, item)
+		end
+	end
+
+	return found
+end
+
+local function BuildItems(body, page, items)
+	builders.title(body, page)
+
+	for _, item in ipairs(items) do
 		if item.optional and not GetConVar(item.convar) then continue end
 
 		builders[item.type](body, item)
 	end
 end
 
-function CloseSettingsMenu()
-	if IsValid(Frame) then Frame:Remove() end
+-- The settings tab of the main menu
+function UI.BuildSettings(parent)
+	local isAdmin = LocalPlayer():IsAdmin()
+	local pages, query = {}, ""
 
-	Frame = nil
-end
+	for _, page in ipairs(PAGES) do
+		if not page.admin or isAdmin then table.insert(pages, page) end
+	end
 
-function OpenSettingsMenu()
-	if IsValid(Frame) then return CloseSettingsMenu() end
+	local sidebar = UI.MakeSidebar(parent, "#beatrun.settings.search")
+	local search = sidebar.search
 
-	Frame = UI.MakeWindow("#beatrun.settings.title", math.min(ScrW() * 0.8, S(900)), math.min(ScrH() * 0.85, S(780)))
-
-	local tabs = UI.MakeTabBar(Frame, 40)
-	tabs.wrap = true
-
-	local content = vgui.Create("DPanel", Frame)
+	local content = vgui.Create("DPanel", parent)
 	content:Dock(FILL)
 	content.Paint = nil
 
-	local isAdmin = LocalPlayer():IsAdmin()
-	local available = {}
+	local function Rebuild()
+		content:Clear()
 
-	for _, page in ipairs(PAGES) do
-		if page.admin and not isAdmin then continue end
+		local body = UI.MakeScroll(content):GetCanvas()
+		-- The panel itself has no size until the next layout
+		local width = parent:GetParent():GetWide() - sidebar:GetWide()
+		body:DockPadding(S(20), S(16), math.max(S(20), width - S(680)), S(20))
 
-		available[page.key] = true
+		local empty = true
 
-		tabs:AddTab(page.key, page.label, function()
-			CurrentPage = page.key
+		for _, page in ipairs(pages) do
+			local items = query ~= "" and FindItems(page, query) or query == "" and page.key == CurrentPage and page.items or {}
 
-			BuildPage(content, page)
+			if #items > 0 then
+				BuildItems(body, page, items)
+
+				empty = false
+			end
+		end
+
+		if empty then Description(body, "#beatrun.settings.search.empty") end
+	end
+
+	search.OnValueChange = function(_, text)
+		timer.Create("BeatrunSettingsSearch", 0.2, 1, function()
+			if not IsValid(content) then return end
+
+			query = Lower(string.Trim(text))
+
+			Rebuild()
 		end)
 	end
 
-	Frame:InvalidateLayout(true)
-	tabs:Select(available[CurrentPage] and CurrentPage or "hud")
+	local group, available
+
+	for _, page in ipairs(pages) do
+		if page.group ~= group then
+			sidebar:AddGroup(page.group)
+
+			group = page.group
+		end
+
+		available = available or page.key == CurrentPage
+
+		sidebar:AddButton(page.label, function()
+			CurrentPage = page.key
+			query = ""
+
+			search:SetText("")
+			timer.Remove("BeatrunSettingsSearch")
+
+			Rebuild()
+		end, function() return query == "" and page.key == CurrentPage end)
+	end
+
+	if not available then CurrentPage = pages[1].key end
+
+	Rebuild()
 end
 
-concommand.Add("beatrun_settings", OpenSettingsMenu)
+concommand.Add("beatrun_settings", function() UI.OpenMenu("settings") end)
 
 list.Set("DesktopWindows", "BeatrunSettings", {
 	title = "#beatrun.settings.desktop",
@@ -434,7 +558,6 @@ list.Set("DesktopWindows", "BeatrunSettings", {
 	init = function(_, window)
 		window:Remove()
 
-		CloseSettingsMenu()
-		OpenSettingsMenu()
+		UI.OpenMenu()
 	end
 })

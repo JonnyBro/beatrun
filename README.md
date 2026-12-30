@@ -57,7 +57,8 @@ Beatrun is an **infamous parkour gamemode for Garry's Mod**, now fully open-sour
 ### New UI
 
 - The whole interface was rewritten to Beatrun's style, with 3 themes to choose from in F4 -> Settings.
-- **Settings menu** with every Beatrun setting, both client and server. Open it from the context menu (`C`), from F4 -> Settings or with `beatrun_settings`.\
+- **F4 is the main menu**: courses, your profile and all settings, both client and server. The Beatrun button in the context menu (`C`) opens it too, `beatrun_settings` goes straight to the settings.
+- Settings are split into sections and have a search.\
   The Tools menu category is gone.
 - HUD and keystrokes hide when a big window is open.
 - Keystrokes show the real key state and have a walk key now.
@@ -82,7 +83,7 @@ Beatrun is an **infamous parkour gamemode for Garry's Mod**, now fully open-sour
 - **Build together**: you see other builders and what they've selected, nobody else can change those objects. Superadmins invite players with the Builders button.
 - Undo and redo (`CTRL+Z` / `CTRL+Y`), only for your own changes.
 - Object list with search (`L`), double click moves the camera to the object.
-- Autosave every 3 minutes and when you leave, the last 3 copies are in F4 -> Local. The Edit button there opens a course right in build mode.
+- Autosave every 3 minutes and when you leave, the last 3 copies are in F4 -> Courses -> Autosaves. The Edit button there opens a course right in build mode.
 - Warnings before saving, for example if the spawn is inside a block.
 - Any model by its path, and props from the Spawn Menu are saved in your course too.
 - **Vehicles and NPCs** in courses. NPCs spawn with AI off, `I` toggles it.
@@ -130,7 +131,7 @@ If you have ULX, there are commands for most things: `!loadcourse`, `!stopcourse
 
 ## Animations
 
-You can change animations in the **Settings menu** under Gameplay.
+You can change animations in F4 -> Settings -> Body and animations.
 
 ---
 

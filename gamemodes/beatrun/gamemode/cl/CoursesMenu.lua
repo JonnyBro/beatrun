@@ -62,7 +62,7 @@ do
 	end
 end
 
-local Frame, List, OnlinePager, LocalPanel, CodePanel, BrowsePanel, ProfilePanel, SettingsPanel, PopupFrame
+local Frame, List, OnlinePager, LocalPanel, AutosavePanel, CodePanel, BrowsePanel, ProfilePanel, SettingsPanel, PopupFrame
 
 local function SanitizeString(str)
 	str = string.lower(str)
@@ -1105,7 +1105,7 @@ local function AddLocalCourses(scroll, path, files, isAutosave)
 			uploadBtn:SetEnabled(isReadable)
 		end
 
-		MakeRowButton(row, "#beatrun.coursesmenu.delete", "danger", function() OpenConfirmPopup("#beatrun.coursesmenu.delete", "#beatrun.coursesmenu.delete.confirm", function() if file.Delete(path .. filename, "DATA") ~= false then BuildLocalPage() end end, true) end)
+		MakeRowButton(row, "#beatrun.coursesmenu.delete", "danger", function() OpenConfirmPopup("#beatrun.coursesmenu.delete", "#beatrun.coursesmenu.delete.confirm", function() if file.Delete(path .. filename, "DATA") ~= false then (isAutosave and BuildAutosavePage or BuildLocalPage)() end end, true) end)
 
 		local name = MakeLabel(row, isReadable and tbl[5] or "#beatrun.coursesmenu.localpage.broken", "BeatrunUI", isReadable and CurrentTheme().text.primary or CurrentTheme().text.muted)
 		name:Dock(TOP)
@@ -1115,61 +1115,39 @@ local function AddLocalCourses(scroll, path, files, isAutosave)
 	end
 end
 
+local function CoursesPath() return string.format("beatrun/courses/%s/", currentMap) end
+
 function BuildLocalPage()
 	if not IsValid(LocalPanel) then return end
 
 	LocalPanel:Clear()
 
-	local isSuperAdmin = LocalPlayer():IsSuperAdmin()
-	local bar = MakeToolbar(LocalPanel)
-
-	local saveBtn = MakeButton(bar, "#beatrun.coursesmenu.localpage.savecourse", "primary")
-	saveBtn:Dock(LEFT)
-	saveBtn:DockMargin(0, 0, S(8), 0)
-	saveBtn.DoClick = function() OpenCourseSaveMenu() end
-
-	local buildBtn = MakeButton(bar, "#beatrun.coursesmenu.localpage.buildmode", "secondary")
-	buildBtn:Dock(LEFT)
-	buildBtn:DockMargin(0, 0, S(8), 0)
-	buildBtn:SetEnabled(isSuperAdmin or LocalPlayer():GetNW2Bool("BRCanBuild"))
-	buildBtn.DoClick = function()
-		LocalPlayer():ConCommand("beatrun_buildmode")
-		if IsValid(Frame) then Frame:Close() end
-	end
-
-	local exitBtn = MakeButton(bar, "#beatrun.coursesmenu.localpage.freeplay", "secondary")
-	exitBtn:Dock(LEFT)
-	exitBtn:SetEnabled(isSuperAdmin)
-	exitBtn.DoClick = function()
-		if CourseGhost:GetBool() then StopGhostRecording(false, false) end
-		net.Start("Course_Stop")
-		net.SendToServer()
-	end
-
 	local body = MakeBody(LocalPanel)
-
 	MakeTitle(body, L("beatrun.coursesmenu.localpage.savedcourses"):format(currentMap))
 
 	local scroll = MakeScroll(body)
-	local path = string.format("beatrun/courses/%s/", currentMap)
+	local files = file.Find(CoursesPath() .. "*.txt", "DATA") or {}
+	if #files == 0 then return MakeMessage(scroll, "#beatrun.coursesmenu.localpage.nosavedcourses") end
 
-	local files = file.Find(path .. "*.txt", "DATA") or {}
-	local autosaves = file.Find(path .. "autosave/*.txt", "DATA", "namedesc") or {}
+	AddLocalCourses(scroll, CoursesPath(), files)
+end
 
-	for i, filename in ipairs(autosaves) do autosaves[i] = "autosave/" .. filename end
+function BuildAutosavePage()
+	if not IsValid(AutosavePanel) then return end
 
-	if #files + #autosaves == 0 then
-		MakeMessage(scroll, "#beatrun.coursesmenu.localpage.nosavedcourses")
+	AutosavePanel:Clear()
 
-		return
-	end
+	local body = MakeBody(AutosavePanel)
+	MakeTitle(body, "#beatrun.coursesmenu.localpage.autosaves")
 
-	AddLocalCourses(scroll, path, files)
+	local scroll = MakeScroll(body)
+	local files = file.Find(CoursesPath() .. "autosave/*.txt", "DATA", "namedesc") or {}
+	if #files == 0 then return MakeMessage(scroll, "#beatrun.coursesmenu.localpage.noautosaves") end
 
-	if #autosaves == 0 then return end
+	-- LoadCourse looks for files in the folder of the map
+	for i, filename in ipairs(files) do files[i] = "autosave/" .. filename end
 
-	MakeTitle(scroll, "#beatrun.coursesmenu.localpage.autosaves")
-	AddLocalCourses(scroll, path, autosaves, true)
+	AddLocalCourses(scroll, CoursesPath(), files, true)
 end
 
 -- Course by code
@@ -1874,90 +1852,17 @@ function BuildProfilePage()
 	end, headers)
 end
 
--- Settings
-local OpenCoursesMenu
-
-local function MakeSettingLabel(parent, text)
-	local label = MakeLabel(parent, text, "BeatrunUISmall", CurrentTheme().text.muted)
-	label:Dock(TOP)
-	label:DockMargin(0, 0, 0, S(6))
-
-	return label
-end
-
-local function MakeSettingCheck(parent, text, description, convar)
-	local check = vgui.Create("DCheckBoxLabel", parent)
-	check:SetText(text)
-	check:SetFont("BeatrunUI")
-	check:SetTextColor(CurrentTheme().text.primary)
-	check:SetConVar(convar)
-	check:Dock(TOP)
-	check.Button:SetSize(S(20), S(20))
-
-	StyleCheckBox(check.Button)
-
-	local hint = MakeLabel(parent, description, "AEUIDefault", CurrentTheme().text.muted)
-	hint:Dock(TOP)
-	hint:DockMargin(S(28), S(2), 0, S(14))
-	hint:SetWrap(true)
-	hint:SetAutoStretchVertical(true)
-
-	return check
-end
+cvars.AddChangeCallback("Beatrun_Domain", function()
+	onlineState.status = "idle"
+	onlineState.items = nil
+end, "BeatrunOnlineCourses")
 
 function BuildSettingsPage()
 	if not IsValid(SettingsPanel) then return end
 
 	SettingsPanel:Clear()
 
-	local scroll = MakeScroll(SettingsPanel)
-	local body = scroll:GetCanvas()
-	body:DockPadding(S(20), S(20), math.max(S(20), SettingsPanel:GetParent():GetWide() - S(580)), S(20))
-
-	-- Appearance
-	MakeTitle(body, "#beatrun.coursesmenu.settings")
-
-	local allSettings = MakeButton(body, "#beatrun.settings.open", "secondary", "BeatrunUI")
-	allSettings:Dock(TOP)
-	allSettings:DockMargin(0, 0, 0, S(20))
-	allSettings.DoClick = function()
-		if IsValid(Frame) then Frame:Close() end
-
-		OpenSettingsMenu()
-	end
-
-	-- Courses
-	MakeTitle(body, "#beatrun.toolsmenu.courses.name"):DockMargin(0, S(10), 0, S(10))
-
-	MakeSettingCheck(body, "#beatrun.toolsmenu.courses.raceyourghost", "#beatrun.toolsmenu.courses.raceyourghostdesc", "Beatrun_CourseGhost")
-	MakeSettingCheck(body, "#beatrun.toolsmenu.courses.faststart", "#beatrun.toolsmenu.courses.faststartdesc", "Beatrun_FastStart")
-	MakeSettingCheck(body, "#beatrun.toolsmenu.courses.checkpointsave", "#beatrun.toolsmenu.courses.checkpointsavedesc", "Beatrun_CPSave")
-	MakeSettingCheck(body, "#beatrun.coursesmenu.settings.submitrecords", "#beatrun.coursesmenu.settings.submitrecordsdesc", "Beatrun_SubmitRecords")
-
-	-- Database
-	MakeTitle(body, "#beatrun.coursesmenu.settings.database"):DockMargin(0, S(10), 0, S(10))
-
-	MakeSettingLabel(body, "#beatrun.coursesmenu.settings.domain")
-
-	local domainEntry = MakeTextEntry(body, databaseDomain:GetString())
-	domainEntry:Dock(TOP)
-
-	local function saveDomain(value)
-		local val = string.Trim(value or "")
-		if val == "" then val = databaseDomain:GetDefault() end
-
-		val = string.gsub(val, "^https://", "")
-		val = string.gsub(val, "/+$", "")
-
-		databaseDomain:SetString(val)
-		domainEntry:SetText(val)
-
-		onlineState.status = "idle"
-		onlineState.items = nil
-	end
-
-	domainEntry.OnLoseFocus = function(self) saveDomain(self:GetValue()) end
-	domainEntry.OnEnter = function(self, value) saveDomain(value) end
+	UI.BuildSettings(SettingsPanel)
 end
 
 local function BuildOnlineChrome(panel)
@@ -2038,7 +1943,69 @@ local function BuildOnlineChrome(panel)
 	List:DockMargin(S(20), S(16), S(10), 0)
 end
 
-function OpenCoursesMenu(startPage)
+-- Returns the function that shows the selected list again
+local function BuildCoursesChrome(panel)
+	local sidebar = UI.MakeSidebar(panel)
+	local lists, current = {}, nil
+
+	local content = vgui.Create("DPanel", panel)
+	content:Dock(FILL)
+	content.Paint = nil
+
+	local function Select(key)
+		current = key
+
+		for other, list in pairs(lists) do list.panel:SetVisible(other == key) end
+
+		lists[key].builder()
+	end
+
+	local function AddList(key, label, builder)
+		local listPanel = vgui.Create("DPanel", content)
+		listPanel:Dock(FILL)
+		listPanel:SetPaintBackground(false)
+		listPanel:SetVisible(false)
+
+		lists[key] = { panel = listPanel, builder = builder }
+
+		sidebar:AddButton(label, function() Select(key) end, function() return current == key end)
+
+		return listPanel
+	end
+
+	sidebar:AddGroup("#beatrun.toolsmenu.courses.name")
+
+	LocalPanel = AddList("local", "#beatrun.coursesmenu.localpage", BuildLocalPage)
+	AutosavePanel = AddList("autosaves", "#beatrun.coursesmenu.localpage.autosaves", BuildAutosavePage)
+	BrowsePanel = AddList("online", "#beatrun.coursesmenu.onlinepage", BuildOnlinePage)
+	CodePanel = AddList("code", "#beatrun.coursesmenu.codepage", BuildCodePage)
+
+	BuildOnlineChrome(BrowsePanel)
+
+	local isSuperAdmin = LocalPlayer():IsSuperAdmin()
+
+	sidebar:AddGroup("#beatrun.coursesmenu.now")
+
+	sidebar:AddButton("#beatrun.coursesmenu.localpage.buildmode", function()
+		LocalPlayer():ConCommand("beatrun_buildmode")
+		if IsValid(Frame) then Frame:Close() end
+	end):SetEnabled(isSuperAdmin or LocalPlayer():GetNW2Bool("BRCanBuild"))
+
+	sidebar:AddButton("#beatrun.coursesmenu.localpage.savecourse", function() OpenCourseSaveMenu() end)
+
+	sidebar:AddButton("#beatrun.coursesmenu.localpage.freeplay", function()
+		if CourseGhost:GetBool() then StopGhostRecording(false, false) end
+		net.Start("Course_Stop")
+		net.SendToServer()
+	end):SetEnabled(isSuperAdmin)
+
+	-- An empty list is useless, so new players start with the database
+	current = #file.Find(CoursesPath() .. "*.txt", "DATA") > 0 and "local" or "online"
+
+	return function() Select(current) end
+end
+
+local function OpenMenu(startPage)
 	if IsValid(Frame) then Frame:Remove() end
 
 	local headerH = S(36)
@@ -2062,7 +2029,7 @@ function OpenCoursesMenu(startPage)
 			surface.DrawOutlinedRect(0, 0, w, h, 1)
 		end
 
-		draw.SimpleText("★ BEATRUN / " .. string.upper(L("beatrun.coursesmenu.title")), "BeatrunUI", S(14), headerH / 2, theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText("★ BEATRUN", "BeatrunUI", S(14), headerH / 2, theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
 		local ply = LocalPlayer()
 
@@ -2100,7 +2067,7 @@ function OpenCoursesMenu(startPage)
 	local activePage
 
 	local function SelectPage(key)
-		local page = pages[key] or pages["local"]
+		local page = pages[key] or pages.courses
 		activePage = page
 		for _, p in pairs(pages) do
 			p.panel:SetVisible(p == page)
@@ -2145,19 +2112,19 @@ function OpenCoursesMenu(startPage)
 		return panel
 	end
 
-	LocalPanel = AddPage("local", "#beatrun.coursesmenu.localpage", BuildLocalPage)
-	CodePanel = AddPage("code", "#beatrun.coursesmenu.codepage", BuildCodePage)
-	BrowsePanel = AddPage("online", "#beatrun.coursesmenu.onlinepage", BuildOnlinePage)
+	local coursesPanel = AddPage("courses", "#beatrun.toolsmenu.courses.name")
+	pages.courses.builder = BuildCoursesChrome(coursesPanel)
+
 	ProfilePanel = AddPage("profile", "#beatrun.coursesmenu.profilepage", BuildProfilePage)
 	SettingsPanel = AddPage("settings", "#beatrun.coursesmenu.settings", BuildSettingsPage)
-	BuildOnlineChrome(BrowsePanel)
-	timer.Simple(0, function() if IsValid(Frame) then SelectPage(startPage or "local") end end)
+	timer.Simple(0, function() if IsValid(Frame) then SelectPage(startPage or "courses") end end)
 end
 
 BeatrunUI.OpenCourseSave = OpenCourseSaveMenu
+BeatrunUI.OpenMenu = OpenMenu
 
 function OpenDBMenu()
-	OpenCoursesMenu()
+	OpenMenu()
 end
 
 concommand.Add("beatrun_coursesmenu", OpenDBMenu)
