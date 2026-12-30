@@ -114,6 +114,8 @@ if SERVER then
 		local specificManager = IsValid(manager) and manager:IsPlayer() and manager or nil
 
 		for _, ply in ipairs(player.GetAll()) do
+			BuildMode_Exit(ply)
+
 			if specificManager then
 				if ply == specificManager then
 					SetPlayerEventStatus(ply, "Manager")

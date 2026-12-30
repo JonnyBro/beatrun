@@ -12,6 +12,8 @@ if SERVER then
 		net.Broadcast()
 
 		for _, v in ipairs(player.GetAll()) do
+			BuildMode_Exit(v)
+
 			v:DataTheft_Bank()
 
 			v:SetNW2Int("DataCubes", 0)

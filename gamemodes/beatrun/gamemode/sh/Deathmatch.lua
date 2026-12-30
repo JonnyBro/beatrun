@@ -12,6 +12,8 @@ if SERVER then
 		net.Broadcast()
 
 		for _, v in ipairs(player.GetAll()) do
+			BuildMode_Exit(v)
+
 			if v:GetMoveType() == MOVETYPE_NOCLIP then
 				v:SetMoveType(MOVETYPE_WALK)
 				v:Spawn()

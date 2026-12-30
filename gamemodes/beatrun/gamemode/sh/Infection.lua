@@ -242,6 +242,8 @@ if SERVER then
 		local players = player.GetAll()
 
 		for _, v in ipairs(players) do
+			BuildMode_Exit(v)
+
 			v:SetNW2Float("PBTime", 0)
 			v:SetNW2Bool("Infected", false)
 			v:SelectWeapon("runnerhands")
