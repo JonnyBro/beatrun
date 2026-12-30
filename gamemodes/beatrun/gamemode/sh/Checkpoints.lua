@@ -41,12 +41,6 @@ end
 function LoadCheckpoints()
 	table.Empty(Checkpoints)
 
-	if SERVER then
-		for _, v in pairs(player.GetAll()) do
-			v:SetNW2Int("CPNum", 1)
-		end
-	end
-
 	if CLIENT then
 		timer.Simple(1, function()
 			for _, v in pairs(ents.FindByClass("tt_cp")) do

@@ -1024,9 +1024,8 @@ net.Receive("BuildMode_Play", function(len, ply)
 
 	UpdateSpawn()
 
-	-- Not LoadCheckpoints: it resets the runs of other players
-	table.Empty(Checkpoints)
-	table.Add(Checkpoints, OrderCheckpoints())
+	OrderCheckpoints()
+	LoadCheckpoints()
 
 	BuildMode_Toggle(ply, true)
 
