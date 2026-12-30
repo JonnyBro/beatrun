@@ -350,6 +350,7 @@ end
 
 local trace = {}
 local tracer = {}
+local worldaxes = { Vector(1, 0, 0), Vector(0, 1, 0), Vector(0, 0, 1) }
 
 function BuildModeGhost()
 	if ZiplineStart then
@@ -402,10 +403,30 @@ function BuildModeGhost()
 
 	local center = Vector(ghostpos)
 	center.z = center.z + (maxs.z - mins.z) / 2
-	center.x = BuildModeSnapToGrid(center.x)
-	center.y = BuildModeSnapToGrid(center.y)
 
-	local origin = center - BuildModeRotatedCenter(mins, maxs, BuildModeAngle)
+	local rotatedcenter = BuildModeRotatedCenter(mins, maxs, BuildModeAngle)
+	local shifts = {}
+
+	if isnumber(BuildModeIndex) or BuildModeIsCustomModel(BuildModeIndex) then
+		local boxmins, boxmaxs = BuildModeWorldBox(-rotatedcenter, BuildModeAngle, mins, maxs)
+
+		-- Next to the side of a prop and not halfway into it
+		if BuildModeFaceSnapOn() and IsValid(tracer.Entity) and tracer.Entity:GetClass() == "prop_physics" then
+			local normal, out = tracer.HitNormal, 0
+
+			for i = 1, 3 do out = out + math.abs(normal[i]) * boxmaxs[i] end
+
+			center = ghostpos + normal * out
+		end
+
+		shifts = BuildModeFaceShifts(boxmins + center, boxmaxs + center, worldaxes, {})
+	end
+
+	center.x = shifts[1] and center.x + shifts[1] or BuildModeSnapToGrid(center.x)
+	center.y = shifts[2] and center.y + shifts[2] or BuildModeSnapToGrid(center.y)
+	center.z = center.z + (shifts[3] or 0)
+
+	local origin = center - rotatedcenter
 
 	if axislock > 0 then
 		BuildModePos[axislist[axislock]] = origin[axislist[axislock]]
@@ -831,6 +852,11 @@ buildmodeinputs = {
 	[KEY_M] = function()
 		local back = input.IsKeyDown(KEY_LSHIFT) and -1 or 1
 		anglestepindex = (anglestepindex - 1 + back) % #anglesteps + 1
+
+		surface.PlaySound("buttonrollover.ogg")
+	end,
+	[KEY_J] = function()
+		BuildModeFaceSnap = not BuildModeFaceSnap
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,

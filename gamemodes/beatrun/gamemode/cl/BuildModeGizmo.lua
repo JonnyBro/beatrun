@@ -195,7 +195,26 @@ function BuildModeGizmoPress()
 		if IsValid(ent) then active.ents[ent] = { pos = ent:GetPos(), ang = ent:GetAngles() } end
 	end
 
+	if active.part == PART_ALL then active.mins, active.maxs = BuildModePropsBox(active.ents) end
+
 	return true
+end
+
+-- Faces of the props nearby are more important than the grid
+local function SnappedDelta(axes, values)
+	local raw, delta = Vector(), Vector()
+
+	for n, axis in ipairs(axes) do raw:Add(axis * values[n]) end
+
+	-- A click without moving the mouse shouldn't move anything
+	local moved = active.mins and raw:LengthSqr() > 1
+	local shifts = moved and BuildModeFaceShifts(active.mins + raw, active.maxs + raw, axes, active.ents) or {}
+
+	for n, axis in ipairs(axes) do
+		delta:Add(axis * (shifts[n] and values[n] + shifts[n] or BuildModeSnapToGrid(values[n])))
+	end
+
+	return delta
 end
 
 local function UpdateDrag()
@@ -205,7 +224,7 @@ local function UpdateDrag()
 	local axes, i = active.axes, active.axis
 
 	if active.kind == "axis" then
-		active.delta = axes[i] * BuildModeSnapToGrid(value - active.start)
+		active.delta = SnappedDelta({ axes[i] }, { value - active.start })
 	elseif active.kind == "ring" then
 		local u = (active.start - active.pivot):GetNormalized()
 		local v = axes[i]:Cross(u)
@@ -214,14 +233,18 @@ local function UpdateDrag()
 		active.deg = BuildModeSnapAngle(math.deg(math.atan2(offset:Dot(v), offset:Dot(u))))
 	else
 		local diff = value - active.start
-		active.delta = Vector()
+		local free, values = {}, {}
 
 		for j = 1, 3 do
 			if j ~= i then
 				local axis = i and axes[j] or worldaxes[j]
-				active.delta:Add(axis * BuildModeSnapToGrid(diff:Dot(axis)))
+
+				table.insert(free, axis)
+				table.insert(values, diff:Dot(axis))
 			end
 		end
+
+		active.delta = SnappedDelta(free, values)
 	end
 end
 
