@@ -68,7 +68,7 @@ local function SwingpipeThink(ply, mv, cmd)
 
 	if not ply:Alive() then
 		ply:SetMoveType(MOVETYPE_WALK)
-		ply:SetSwingbar(nil)
+		ply:SetSwingpipe(nil)
 		ply:SetSBDelay(CurTime() + 1)
 
 		if CLIENT then
