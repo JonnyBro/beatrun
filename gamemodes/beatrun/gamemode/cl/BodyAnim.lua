@@ -3,6 +3,7 @@ local playermodelbones = { "ValveBiped.Bip01_R_Clavicle", "ValveBiped.Bip01_R_Up
 CreateClientConVar("Beatrun_ModelScale", "1", true, true, "Global model scale for Beatrun body animation models")
 CreateClientConVar("Beatrun_BodyScale", "1", true, false, "Body scale for Beatrun body animations")
 CreateClientConVar("Beatrun_ArmBodyScale", "1", true, false, "Arm scale for Beatrun body animations")
+local cameratilt = CreateClientConVar("Beatrun_CameraTilt", "100", true, false, "", 0, 200)
 
 timer.Simple(0.05, function()
 	if not IsValid(BodyAnimMDL) then return end
@@ -182,6 +183,7 @@ local lastangy = 0
 
 viewtiltlerp = Angle()
 ViewTiltAngle = Angle()
+local tiltspeed = 0
 
 local BodyAnimStartPos = Vector()
 local view = {}
@@ -873,6 +875,10 @@ function BodyAnimCalcView2(ply, pos, angles, fov, ...)
 				viewtiltlerp.y = math.ApproachAngle(viewtiltlerp.y, target, FrameTime() * (1 + math.abs(math.AngleDifference(viewtiltlerp.y, target)) * 5))
 
 				local MEAngDiff = math.AngleDifference(viewtiltlerp.y, not lockang and lastangy or ply.OrigEyeAng.y) * 0.15
+
+				-- Eased, or the camera would jerk when the player stops in the middle of a turn
+				tiltspeed = math.Approach(tiltspeed, math.min(ply:GetVelocity():Length2D() / 325, 1), FrameTime() * 3)
+				MEAngDiff = MEAngDiff * tiltspeed * 1.5 * cameratilt:GetFloat() / 100
 
 				ViewTiltAngle = Angle(0, 0, MEAngDiff + viewtiltlerp.z)
 				view.angles:Add(ViewTiltAngle)
