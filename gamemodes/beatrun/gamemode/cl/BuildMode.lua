@@ -872,9 +872,7 @@ buildmodeinputs = {
 		local save = file.Read("beatrun/savedbuilds/save.txt", "DATA")
 		if not save then return end
 
-		net.Start("BuildMode_ReadSave")
-			net.WriteData(save)
-		net.SendToServer()
+		Beatrun_SendCourseChunks("BuildMode_ReadSave", util.Compress(save))
 	end,
 	[KEY_N] = function()
 		gridindex = gridindex % #gridsizes + 1

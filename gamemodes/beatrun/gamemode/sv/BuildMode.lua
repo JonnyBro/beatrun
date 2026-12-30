@@ -1212,17 +1212,21 @@ end)
 net.Receive("BuildMode_ReadSave", function(len, ply)
 	if not ply.BuildMode then return end
 
-	local a = net.ReadData(len)
-	local props = util.JSONToTable(a)
+	local compressed = Beatrun_ReadCourseChunk(ply)
+	if not compressed then return end
 
-	if not istable(props) then return end
+	local props = Beatrun_ParseCourse(util.Decompress(compressed, COURSE_MAX_SIZE))
+	if not props then return end
 
+	-- Checked like a course that has only blocks
+	local save, err = Beatrun_ValidateCourse({ props, {}, vector_origin })
+	if not save then return print("[BR] Saved build rejected: " .. err) end
+
+	local origin = ply.BuildModeCam or ply:EyePos()
 	local created = {}
 
-	for _, v in pairs(props) do
-		if buildmode_props[v.model] then
-			table.insert(created, SpawnBuildProp(buildmode_props[v.model], v.pos + (ply.BuildModeCam or ply:EyePos()), v.ang))
-		end
+	for _, v in ipairs(save.props) do
+		table.insert(created, SpawnBuildProp(v.model, v.pos + origin, v.ang))
 	end
 
 	if #created > 0 then PushUndo(ply, { kind = "create", ents = created }) end
