@@ -141,6 +141,15 @@ local PAGES = {
 		}
 	},
 	{
+		key = "buildkeys",
+		label = "#beatrun.settings.page.buildkeys",
+		group = "#beatrun.toolsmenu.courses.name",
+		items = {
+			{ type = "help", label = "#beatrun.buildmode.keys.info" },
+			{ type = "resetkeys", label = "#beatrun.buildmode.keys.resetall" }
+		}
+	},
+	{
 		key = "server",
 		label = "#beatrun.settings.page.rules",
 		group = "#beatrun.toolsmenu.server",
@@ -207,6 +216,18 @@ local PAGES = {
 		}
 	}
 }
+
+for _, page in ipairs(PAGES) do
+	if page.key ~= "buildkeys" then continue end
+
+	for _, group in ipairs(BuildModeKeyGroups) do
+		table.insert(page.items, { type = "title", label = group.title })
+
+		for _, action in ipairs(group.actions) do
+			table.insert(page.items, { type = "bind", id = action.id, label = action.label })
+		end
+	end
+end
 
 local function SetValue(item, value)
 	if item.server then
@@ -390,6 +411,80 @@ builders.button = function(body, item)
 	btn.DoClick = function() RunConsoleCommand(item.command) end
 end
 
+builders.resetkeys = function(body, item)
+	local btn = UI.MakeButton(body, item.label, "secondary", "BeatrunUI")
+	btn:Dock(TOP)
+	btn:DockMargin(0, 0, 0, S(8))
+	btn.DoClick = BuildModeResetBinds
+end
+
+local modifierkeys = {
+	[KEY_LCONTROL] = true, [KEY_RCONTROL] = true, [KEY_LSHIFT] = true, [KEY_RSHIFT] = true,
+	[KEY_LALT] = true, [KEY_RALT] = true, [KEY_LWIN] = true, [KEY_RWIN] = true
+}
+
+local bindbutton
+
+builders.bind = function(body, item)
+	local row = vgui.Create("DPanel", body)
+	row:SetTall(S(32))
+	row:Dock(TOP)
+	row:DockMargin(0, 0, 0, S(6))
+	row.Paint = nil
+
+	local btn = UI.MakeButton(row, "", "secondary", "BeatrunUI")
+	btn:SetWide(S(190))
+	btn:Dock(RIGHT)
+	btn:SetKeyboardInputEnabled(true)
+
+	local label = UI.MakeLabel(row, item.label, "BeatrunUI")
+	label:Dock(FILL)
+
+	btn.Think = function(self)
+		local waiting = bindbutton == self
+		local conflict = BuildModeKeyConflict(item.id)
+		local text = waiting and L("beatrun.buildmode.keys.press") or BuildModeKeyText(item.id)
+
+		self.style = waiting and "primary" or conflict and "danger" or "secondary"
+
+		if self:GetText() ~= text then self:SetText(text) end
+		self:SetTooltip(conflict and L("beatrun.buildmode.keys.conflict"):format(L(conflict.label)) or false)
+	end
+
+	btn.DoClick = function(self)
+		bindbutton = bindbutton ~= self and self or nil
+
+		if bindbutton then self:RequestFocus() end
+	end
+
+	btn.DoRightClick = function()
+		bindbutton = nil
+
+		BuildModeSetBind(item.id)
+	end
+
+	btn.OnFocusChanged = function(self, gained)
+		if not gained and bindbutton == self then bindbutton = nil end
+	end
+
+	-- F4 always opens the menu, Esc cancels in the hook below
+	btn.OnKeyCodePressed = function(self, code)
+		if bindbutton ~= self or modifierkeys[code] or code == KEY_ESCAPE or code == KEY_F4 then return end
+
+		bindbutton = nil
+
+		BuildModeSetBind(item.id, code == KEY_BACKSPACE and KEY_DELETE or code, BuildModeCtrlDown(), BuildModeShiftDown())
+	end
+end
+
+hook.Add("OnPauseMenuShow", "BeatrunSettingsBind", function()
+	if not IsValid(bindbutton) then return end
+
+	bindbutton = nil
+
+	return false
+end)
+
 builders.gamemodes = function(body)
 	FieldLabel(body, "#beatrun.toolsmenu.gamemodes.desc")
 
@@ -494,7 +589,8 @@ function UI.BuildSettings(parent)
 		local body = UI.MakeScroll(content):GetCanvas()
 		-- The panel itself has no size until the next layout
 		local width = parent:GetParent():GetWide() - sidebar:GetWide()
-		body:DockPadding(S(20), S(16), math.max(S(20), width - S(680)), S(20))
+		local side = math.max(S(20), (width - S(660)) / 2)
+		body:DockPadding(side, S(16), side, S(20))
 
 		local empty = true
 

@@ -542,9 +542,9 @@ local function PropertyRows(ent)
 	elseif class == "br_zipline" then
 		Toggle("twoway", function() return ent:GetTwoWay() end, function() SetProperty({ ent }, "twoway", ent:GetTwoWay() and 0 or 1) end)
 	elseif class == "prop_physics" and not buildmode_propmatsblacklist[buildmode_props_index[ent:GetModel()]] then
-		Toggle("highlight", function() return ent:GetMaterial() == "medge/redplainplastervertex" end, function() buildmodeinputs[KEY_T]() end)
+		Toggle("highlight", function() return ent:GetMaterial() == "medge/redplainplastervertex" end, buildmodeinputs.highlight)
 	elseif ent:IsNPC() then
-		Toggle("ai", function() return not ent:GetNW2Bool("BRNoAI") end, function() buildmodeinputs[KEY_I]() end)
+		Toggle("ai", function() return not ent:GetNW2Bool("BRNoAI") end, buildmodeinputs.ai)
 	end
 
 	return rows
@@ -1174,7 +1174,7 @@ local function BuildToolbar()
 		btn:SetCursor("hand")
 		btn:SetSize(options.width or size, size)
 
-		btn.tip = function() return L(tip) .. (key and "  [" .. key .. "]" or "") end
+		btn.tip = function() return L(tip) .. (key and "  [" .. BuildModeKeyText(key) .. "]" or "") end
 
 		btn.DoClick = function()
 			if not options.enabled or options.enabled() then onClick() end
@@ -1232,37 +1232,31 @@ local function BuildToolbar()
 	local stepW = math.max(TextWidth("22.5"), TextWidth(L("beatrun.buildmode.off")))
 
 	Place(margin, {
-		Tool("move", "#beatrun.buildmode.action.move", "W", function() buildmodeinputs[KEY_W]() end, { active = function() return BuildModeTool == "move" end }),
-		Tool("rotate", "#beatrun.buildmode.action.rotate", "E", function() BuildModeTool = "rotate" end, { active = function() return BuildModeTool == "rotate" end }),
-		Tool("axes", "#beatrun.buildmode.hint.localaxes", "X", function() BuildModeLocalAxes = not BuildModeLocalAxes end, { active = function() return BuildModeLocalAxes end }),
+		Tool("move", "#beatrun.buildmode.action.move", "move", buildmodeinputs.move, { active = function() return BuildModeTool == "move" end }),
+		Tool("rotate", "#beatrun.buildmode.action.rotate", "rotate", buildmodeinputs.rotate, { active = function() return BuildModeTool == "rotate" end }),
+		Tool("axes", "#beatrun.buildmode.hint.localaxes", "axes", buildmodeinputs.axes, { active = function() return BuildModeLocalAxes end }),
 		false,
-		Tool("grid", "#beatrun.buildmode.action.grid", "N", function() buildmodeinputs[KEY_N]() end, { width = stepW, text = function() return StepText(BuildModeGridSize()) end }),
-		Tool("angle", "#beatrun.buildmode.action.anglestep", "M", function() buildmodeinputs[KEY_M]() end, { width = stepW, text = function() return StepText(BuildModeAngleStep()) end }),
-		Tool("snap", "#beatrun.buildmode.hint.facesnap", "J", function() buildmodeinputs[KEY_J]() end, { active = function() return BuildModeFaceSnap end }),
+		Tool("grid", "#beatrun.buildmode.action.grid", "grid", buildmodeinputs.grid, { width = stepW, text = function() return StepText(BuildModeGridSize()) end }),
+		Tool("angle", "#beatrun.buildmode.action.anglestep", "anglestep", buildmodeinputs.anglestep, { width = stepW, text = function() return StepText(BuildModeAngleStep()) end }),
+		Tool("snap", "#beatrun.buildmode.hint.facesnap", "facesnap", buildmodeinputs.facesnap, { active = function() return BuildModeFaceSnap end }),
 		false,
-		Tool("undo", "#beatrun.buildmode.action.undo", "CTRL+Z", function()
-			net.Start("BuildMode_Undo")
-			net.SendToServer()
-		end),
-		Tool("redo", "#beatrun.buildmode.action.redo", "CTRL+Y", function()
-			net.Start("BuildMode_Redo")
-			net.SendToServer()
-		end),
+		Tool("undo", "#beatrun.buildmode.action.undo", "undo", buildmodeinputs.undo),
+		Tool("redo", "#beatrun.buildmode.action.redo", "redo", buildmodeinputs.redo),
 		false,
-		Tool("copy", "#beatrun.buildmode.action.copy", "CTRL+D", function() buildmodeinputs[KEY_D](true) end, { enabled = HasSelection }),
-		Tool("highlight", "#beatrun.buildmode.action.highlight", "T", function() buildmodeinputs[KEY_T]() end, { enabled = HasSelection }),
-		Tool("delete", "#beatrun.buildmode.action.delete", "DEL", function() buildmodeinputs[KEY_DELETE]() end, { enabled = HasSelection })
+		Tool("copy", "#beatrun.buildmode.action.copy", "copy", buildmodeinputs.copy, { enabled = HasSelection }),
+		Tool("highlight", "#beatrun.buildmode.action.highlight", "highlight", buildmodeinputs.highlight, { enabled = HasSelection }),
+		Tool("delete", "#beatrun.buildmode.action.delete", "delete", buildmodeinputs.delete, { enabled = HasSelection })
 	})
 
-	local play = Tool("play", "#beatrun.buildmode.action.play", "P", function() BuildModePlay() end)
+	local play = Tool("play", "#beatrun.buildmode.action.play", "play", function() BuildModePlay() end)
 	play:SetPos((panel:GetWide() - size) / 2, margin)
 
 	local right = {
-		Tool("left", "#beatrun.buildmode.action.list", "L", function() ToggleDock("left") end, { active = function() return layout.left end }),
+		Tool("left", "#beatrun.buildmode.action.list", "list", function() ToggleDock("left") end, { active = function() return layout.left end }),
 		Tool("bottom", "#beatrun.buildmode.palette", nil, function() ToggleDock("bottom") end, { active = function() return layout.bottom end }),
 		Tool("right", "#beatrun.buildmode.properties", nil, function() ToggleDock("right") end, { active = function() return layout.right end }),
 		false,
-		Tool("help", "#beatrun.buildmode.action.help", "H", function() BuildModeToggleHelp() end)
+		Tool("help", "#beatrun.buildmode.action.help", "help", function() BuildModeToggleHelp() end)
 	}
 
 	if not game.SinglePlayer() and LocalPlayer():IsSuperAdmin() then
@@ -1282,19 +1276,19 @@ end
 
 local HINTS = {
 	flying = {
-		{ "W A S D", "#beatrun.buildmode.hint.flymove" },
-		{ "SPACE CTRL", "#beatrun.buildmode.hint.updown" },
-		{ "SHIFT", "#beatrun.buildmode.hint.fast" },
+		{ "{forward} {left} {back} {right}", "#beatrun.buildmode.hint.flymove" },
+		{ "{up} {down}", "#beatrun.buildmode.hint.updown" },
+		{ "{fast}", "#beatrun.buildmode.hint.fast" },
 		{ "#beatrun.buildmode.key.wheel", "#beatrun.buildmode.hint.flyspeed" },
 		{ "#beatrun.buildmode.key.mmb", "#beatrun.buildmode.hint.flymode" },
-		{ "P", "#beatrun.buildmode.hint.play" }
+		{ "{play}", "#beatrun.buildmode.hint.play" }
 	},
 	moving = {
 		{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.confirm" },
 		{ "#beatrun.buildmode.key.rmb", "#beatrun.buildmode.hint.cancel" },
-		{ "R", "#beatrun.buildmode.hint.axis" },
+		{ "{axis}", "#beatrun.buildmode.hint.axis" },
 		{ "#beatrun.buildmode.key.wheel", "#beatrun.buildmode.hint.rotate" },
-		{ "N", "#beatrun.buildmode.hint.grid" }
+		{ "{grid}", "#beatrun.buildmode.hint.grid" }
 	},
 	secondpoint = {
 		{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.endpoint" },
@@ -1304,46 +1298,46 @@ local HINTS = {
 	placing = {
 		{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.place" },
 		{ "#beatrun.buildmode.key.wheel", "#beatrun.buildmode.hint.rotate" },
-		{ "X C V B", "#beatrun.buildmode.hint.tilt" },
+		{ "{tiltx} {tiltxback} {tilty} {tiltyback}", "#beatrun.buildmode.hint.tilt" },
 		{ "CTRL", "#beatrun.buildmode.hint.fine" },
-		{ "R", "#beatrun.buildmode.hint.resetangle" },
-		{ "= -", "#beatrun.buildmode.hint.distance" },
-		{ "E+{wheel}", "#beatrun.buildmode.hint.cycle" }
+		{ "{resetangle}", "#beatrun.buildmode.hint.resetangle" },
+		{ "{farther} {closer}", "#beatrun.buildmode.hint.distance" },
+		{ "{cycle}+{wheel}", "#beatrun.buildmode.hint.cycle" }
 	},
 	placingnpc = {
 		{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.place" },
 		{ "#beatrun.buildmode.key.wheel", "#beatrun.buildmode.hint.rotate" },
-		{ "I", "#beatrun.buildmode.hint.placeai" },
-		{ "= -", "#beatrun.buildmode.hint.distance" },
-		{ "E+{wheel}", "#beatrun.buildmode.hint.cycle" }
+		{ "{ai}", "#beatrun.buildmode.hint.placeai" },
+		{ "{farther} {closer}", "#beatrun.buildmode.hint.distance" },
+		{ "{cycle}+{wheel}", "#beatrun.buildmode.hint.cycle" }
 	},
 	selected = {
-		{ "W", "#beatrun.buildmode.hint.move" },
-		{ "E", "#beatrun.buildmode.hint.rotate" },
-		{ "X", "#beatrun.buildmode.hint.localaxes" },
-		{ "F", "#beatrun.buildmode.hint.focus" },
-		{ "CTRL+D", "#beatrun.buildmode.hint.copy" },
-		{ "END", "#beatrun.buildmode.hint.drop" },
-		{ "T", "#beatrun.buildmode.hint.highlight" },
-		{ "DEL", "#beatrun.buildmode.hint.delete" },
-		{ "I", "#beatrun.buildmode.hint.toggleai" },
+		{ "{move}", "#beatrun.buildmode.hint.move" },
+		{ "{rotate}", "#beatrun.buildmode.hint.rotate" },
+		{ "{axes}", "#beatrun.buildmode.hint.localaxes" },
+		{ "{focus}", "#beatrun.buildmode.hint.focus" },
+		{ "{copy}", "#beatrun.buildmode.hint.copy" },
+		{ "{floor}", "#beatrun.buildmode.hint.drop" },
+		{ "{highlight}", "#beatrun.buildmode.hint.highlight" },
+		{ "{delete}", "#beatrun.buildmode.hint.delete" },
+		{ "{ai}", "#beatrun.buildmode.hint.toggleai" },
 		{ "SHIFT+{lmb}", "#beatrun.buildmode.hint.addselect" },
-		{ "CTRL+Z", "#beatrun.buildmode.hint.undo" },
-		{ "CTRL+Y", "#beatrun.buildmode.hint.redo" }
+		{ "{undo}", "#beatrun.buildmode.hint.undo" },
+		{ "{redo}", "#beatrun.buildmode.hint.redo" }
 	},
 	idle = {
 		{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.select" },
 		{ "#beatrun.buildmode.key.drag", "#beatrun.buildmode.hint.dragobject" },
 		{ "#beatrun.buildmode.key.rmbhold", "#beatrun.buildmode.hint.look" },
 		{ "#beatrun.buildmode.key.mmb", "#beatrun.buildmode.hint.flymode" },
-		{ "P", "#beatrun.buildmode.hint.play" },
-		{ "G", "#beatrun.buildmode.hint.checkpoint" },
-		{ "Q", "#beatrun.buildmode.hint.spawnmenu" }
+		{ "{play}", "#beatrun.buildmode.hint.play" },
+		{ "{checkpoint}", "#beatrun.buildmode.hint.checkpoint" },
+		{ "{spawnmenu}", "#beatrun.buildmode.hint.spawnmenu" }
 	}
 }
 
 local function KeyText(key)
-	return (string.gsub(L(key), "{(%w+)}", function(name) return L("beatrun.buildmode.key." .. name) end))
+	return (string.gsub(L(key), "{(%w+)}", function(name) return BuildModeKeyText(name) or L("beatrun.buildmode.key." .. name) end))
 end
 
 local function HintContext()
@@ -1377,7 +1371,7 @@ local function BuildStatusBar()
 		surface.SetFont("BeatrunEditor")
 
 		-- What doesn't fit is in the list of all keys
-		local help = "H " .. L("beatrun.buildmode.hint.help")
+		local help = KeyText("{help} ") .. L("beatrun.buildmode.hint.help")
 		local limit = w - pad - surface.GetTextSize(help) - gap
 
 		draw.SimpleText(help, "BeatrunEditor", w - pad, h / 2, theme.text.muted, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
@@ -1405,12 +1399,12 @@ local HELP = {
 		title = "#beatrun.buildmode.help.camera",
 		keys = {
 			{ "#beatrun.buildmode.key.mmb", "#beatrun.buildmode.hint.flymode" },
-			{ "#beatrun.buildmode.key.rmbhold", "#beatrun.buildmode.hint.fly" },
-			{ "SPACE CTRL", "#beatrun.buildmode.hint.updown" },
-			{ "SHIFT", "#beatrun.buildmode.hint.fast" },
+			{ "{rmbhold} + {forward} {left} {back} {right}", "#beatrun.buildmode.hint.fly" },
+			{ "{up} {down}", "#beatrun.buildmode.hint.updown" },
+			{ "{fast}", "#beatrun.buildmode.hint.fast" },
 			{ "#beatrun.buildmode.key.wheel", "#beatrun.buildmode.hint.flyspeed" },
 			{ "ALT+{rmb}", "#beatrun.buildmode.hint.orbit" },
-			{ "P", "#beatrun.buildmode.hint.play" }
+			{ "{play}", "#beatrun.buildmode.hint.play" }
 		}
 	},
 	{
@@ -1420,36 +1414,36 @@ local HELP = {
 			{ "SHIFT+{lmb}", "#beatrun.buildmode.hint.addselect" },
 			{ "#beatrun.buildmode.key.drag", "#beatrun.buildmode.hint.dragobject" },
 			{ "CTRL+{drag}", "#beatrun.buildmode.hint.boxselect" },
-			{ "CTRL+A", "#beatrun.buildmode.hint.selectall" },
+			{ "{selectall}", "#beatrun.buildmode.hint.selectall" },
 			{ "#beatrun.buildmode.key.rmbclick", "#beatrun.buildmode.hint.menu" },
-			{ "W", "#beatrun.buildmode.hint.move" },
-			{ "E", "#beatrun.buildmode.hint.rotate" },
+			{ "{move}", "#beatrun.buildmode.hint.move" },
+			{ "{rotate}", "#beatrun.buildmode.hint.rotate" },
 			{ "CTRL", "#beatrun.buildmode.hint.fine" },
-			{ "X", "#beatrun.buildmode.hint.localaxes" },
-			{ "F", "#beatrun.buildmode.hint.focus" },
-			{ "CTRL+D", "#beatrun.buildmode.hint.copy" },
-			{ "SHIFT+D", "#beatrun.buildmode.hint.copymove" },
+			{ "{axes}", "#beatrun.buildmode.hint.localaxes" },
+			{ "{focus}", "#beatrun.buildmode.hint.focus" },
+			{ "{copy}", "#beatrun.buildmode.hint.copy" },
+			{ "{copymove}", "#beatrun.buildmode.hint.copymove" },
 			{ "SHIFT+{drag}", "#beatrun.buildmode.hint.gizmocopy" },
-			{ "END", "#beatrun.buildmode.hint.drop" },
-			{ "T", "#beatrun.buildmode.hint.highlight" },
-			{ "DEL", "#beatrun.buildmode.hint.delete" },
-			{ "SHIFT+H", "#beatrun.buildmode.action.hide" },
-			{ "SHIFT+L", "#beatrun.buildmode.action.lock" },
-			{ "I", "#beatrun.buildmode.hint.toggleai" }
+			{ "{floor}", "#beatrun.buildmode.hint.drop" },
+			{ "{highlight}", "#beatrun.buildmode.hint.highlight" },
+			{ "{delete}", "#beatrun.buildmode.hint.delete" },
+			{ "{hide}", "#beatrun.buildmode.action.hide" },
+			{ "{lock}", "#beatrun.buildmode.action.lock" },
+			{ "{ai}", "#beatrun.buildmode.hint.toggleai" }
 		}
 	},
 	{
 		title = "#beatrun.buildmode.help.placing",
 		keys = {
-			{ "E+{wheel}", "#beatrun.buildmode.hint.cycle" },
+			{ "{cycle}+{wheel}", "#beatrun.buildmode.hint.cycle" },
 			{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.place" },
 			{ "#beatrun.buildmode.key.wheel", "#beatrun.buildmode.hint.rotate" },
-			{ "X C V B", "#beatrun.buildmode.hint.tilt" },
+			{ "{tiltx} {tiltxback} {tilty} {tiltyback}", "#beatrun.buildmode.hint.tilt" },
 			{ "CTRL", "#beatrun.buildmode.hint.fine" },
-			{ "R", "#beatrun.buildmode.hint.resetangle" },
-			{ "= -", "#beatrun.buildmode.hint.distance" },
+			{ "{resetangle}", "#beatrun.buildmode.hint.resetangle" },
+			{ "{farther} {closer}", "#beatrun.buildmode.hint.distance" },
 			{ "ALT", "#beatrun.buildmode.hint.slow" },
-			{ "I", "#beatrun.buildmode.hint.placeai" }
+			{ "{ai}", "#beatrun.buildmode.hint.placeai" }
 		}
 	},
 	{
@@ -1457,31 +1451,31 @@ local HELP = {
 		keys = {
 			{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.confirm" },
 			{ "#beatrun.buildmode.key.rmb", "#beatrun.buildmode.hint.cancel" },
-			{ "R", "#beatrun.buildmode.hint.axis" }
+			{ "{axis}", "#beatrun.buildmode.hint.axis" }
 		}
 	},
 	{
 		title = "#beatrun.buildmode.help.course",
 		keys = {
-			{ "G", "#beatrun.buildmode.hint.checkpoint" },
-			{ "Q", "#beatrun.buildmode.hint.spawnmenusaved" },
-			{ "NUM -", "#beatrun.buildmode.hint.savebuild" },
-			{ "NUM +", "#beatrun.buildmode.hint.pastebuild" }
+			{ "{checkpoint}", "#beatrun.buildmode.hint.checkpoint" },
+			{ "{spawnmenu}", "#beatrun.buildmode.hint.spawnmenusaved" },
+			{ "{savebuild}", "#beatrun.buildmode.hint.savebuild" },
+			{ "{pastebuild}", "#beatrun.buildmode.hint.pastebuild" }
 		}
 	},
 	{
 		title = "#beatrun.buildmode.help.other",
 		keys = {
-			{ "L", "#beatrun.buildmode.hint.list" },
-			{ "CTRL+SPACE", "#beatrun.buildmode.hint.hideui" },
-			{ "N", "#beatrun.buildmode.hint.grid" },
-			{ "M", "#beatrun.buildmode.hint.anglestep" },
-			{ "J", "#beatrun.buildmode.hint.facesnap" },
+			{ "{list}", "#beatrun.buildmode.hint.list" },
+			{ "{hideui}", "#beatrun.buildmode.hint.hideui" },
+			{ "{grid}", "#beatrun.buildmode.hint.grid" },
+			{ "{anglestep}", "#beatrun.buildmode.hint.anglestep" },
+			{ "{facesnap}", "#beatrun.buildmode.hint.facesnap" },
 			{ "ALT", "#beatrun.buildmode.hint.nofacesnap" },
-			{ "CTRL+Z", "#beatrun.buildmode.hint.undo" },
-			{ "CTRL+Y", "#beatrun.buildmode.hint.redo" },
+			{ "{undo}", "#beatrun.buildmode.hint.undo" },
+			{ "{redo}", "#beatrun.buildmode.hint.redo" },
 			{ "ESC", "#beatrun.buildmode.hint.deselect" },
-			{ "H", "#beatrun.buildmode.hint.help" }
+			{ "{help}", "#beatrun.buildmode.hint.help" }
 		}
 	}
 }
@@ -1495,18 +1489,18 @@ function BuildModeOpenMenu(ent, x, y)
 
 	local menu = DermaMenu()
 
-	local function Add(text, key, onClick) menu:AddOption(L(text) .. "  [" .. key .. "]", onClick) end
+	local function Add(text, key, onClick) menu:AddOption(L(text) .. "  [" .. BuildModeKeyText(key) .. "]", onClick) end
 
-	Add("#beatrun.buildmode.hint.focus", "F", BuildModeFocus)
-	Add("#beatrun.buildmode.hint.drop", "END", BuildModeDropToFloor)
+	Add("#beatrun.buildmode.hint.focus", "focus", BuildModeFocus)
+	Add("#beatrun.buildmode.hint.drop", "floor", BuildModeDropToFloor)
 
-	if ent:GetClass() ~= "br_spawn" then Add("#beatrun.buildmode.action.copy", "CTRL+D", function() buildmodeinputs[KEY_D](true) end) end
-	if ent:GetClass() == "prop_physics" then Add("#beatrun.buildmode.action.highlight", "T", buildmodeinputs[KEY_T]) end
-	if ent:IsNPC() then Add("#beatrun.buildmode.hint.toggleai", "I", buildmodeinputs[KEY_I]) end
+	if ent:GetClass() ~= "br_spawn" then Add("#beatrun.buildmode.action.copy", "copy", buildmodeinputs.copy) end
+	if ent:GetClass() == "prop_physics" then Add("#beatrun.buildmode.action.highlight", "highlight", buildmodeinputs.highlight) end
+	if ent:IsNPC() then Add("#beatrun.buildmode.hint.toggleai", "ai", buildmodeinputs.ai) end
 
-	Add("#beatrun.buildmode.action.delete", "DEL", buildmodeinputs[KEY_DELETE])
-	Add("#beatrun.buildmode.action.hide", "SHIFT+H", function() BuildModeForSelected(BuildModeSetHidden) end)
-	Add("#beatrun.buildmode.action.lock", "SHIFT+L", function() BuildModeForSelected(BuildModeSetLocked) end)
+	Add("#beatrun.buildmode.action.delete", "delete", buildmodeinputs.delete)
+	Add("#beatrun.buildmode.action.hide", "hide", buildmodeinputs.hide)
+	Add("#beatrun.buildmode.action.lock", "lock", buildmodeinputs.lock)
 
 	UI.StyleMenu(menu, "BeatrunEditor")
 
@@ -1579,7 +1573,7 @@ function BuildModeToggleHelp()
 		UI.PaintPanel(pw, ph, Color(0, 0, 0, 0), true)
 
 		draw.SimpleText("★ " .. string.upper(L("beatrun.buildmode.help.title")), "BeatrunUILarge", pad, pad, theme.text.primary)
-		draw.SimpleText(L("beatrun.buildmode.help.close"), "BeatrunUISmall", pw - pad, pad + UI.S(6), theme.text.muted, TEXT_ALIGN_RIGHT)
+		draw.SimpleText(L("beatrun.buildmode.keys.close"):format(BuildModeKeyText("help")), "BeatrunUISmall", pw - pad, pad + UI.S(6), theme.text.muted, TEXT_ALIGN_RIGHT)
 	end
 end
 

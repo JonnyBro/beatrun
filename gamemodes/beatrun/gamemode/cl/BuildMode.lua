@@ -365,7 +365,7 @@ function BuildModeGhost()
 
 	aimvector = CursorVector()
 
-	local closer, farther = input.IsKeyDown(KEY_MINUS), input.IsKeyDown(KEY_EQUAL)
+	local closer, farther = BuildModeKeyDown("closer"), BuildModeKeyDown("farther")
 
 	if closer or farther then
 		local speed = 400 * FrameTime() * (input.IsKeyDown(KEY_LALT) and 0.1 or 1)
@@ -706,68 +706,87 @@ net.Receive("BuildMode_Duplicate", function()
 	end)
 end)
 
+local function DuplicateSelected(grab)
+	if camcontrol or dragging or table.IsEmpty(buildmode_selected) then return end
+
+	grabcopies = grab
+
+	local props = {}
+	local ents = {}
+
+	for k, _ in pairs(buildmode_selected) do
+		if buildmode_ents[k:GetClass()] then
+			table.insert(ents, k)
+		else
+			table.insert(props, k)
+		end
+	end
+
+	net.Start("BuildMode_Duplicate")
+		net.WriteTable(props)
+		net.WriteTable(ents)
+	net.SendToServer()
+
+	timer.Simple(0.1, LoadCheckpoints)
+end
+
+-- By the action's id from BuildModeKeys.lua
 buildmodeinputs = {
-	[KEY_W] = function()
-		if not camcontrol then BuildModeTool = "move" end
+	move = function()
+		BuildModeTool = "move"
 	end,
-	[KEY_E] = function()
-		if not camcontrol and BuildModeIndex == 0 then BuildModeTool = "rotate" end
+	rotate = function()
+		BuildModeTool = "rotate"
 	end,
-	[KEY_A] = function()
-		if camcontrol or dragging or not input.IsKeyDown(KEY_LCONTROL) then return end
+	selectall = function()
+		if dragging then return end
 
 		for _, ent in ipairs(buildmode_placed) do
 			if BuildModeCanSelect(ent) then buildmode_selected[ent] = true end
 		end
 	end,
-	[KEY_END] = function()
+	floor = function()
 		if not dragging then BuildModeDropToFloor() end
 	end,
-	[KEY_R] = function()
-		if not dragging then
-			if BuildModeIndex ~= 0 then BuildModeAngle:Set(angle_zero) end
-
-			return
-		end
-
+	resetangle = function()
+		BuildModeAngle:Set(angle_zero)
+	end,
+	axis = function()
 		axislock = axislock + 1
 
 		if axislock > 3 then
 			axislock = 0
 		end
 	end,
-	[KEY_X] = function()
-		if BuildModeIndex == 0 and not dragging then
-			BuildModeLocalAxes = not BuildModeLocalAxes
+	axes = function()
+		BuildModeLocalAxes = not BuildModeLocalAxes
 
-			surface.PlaySound("buttonrollover.ogg")
-
-			return
-		end
-
+		surface.PlaySound("buttonrollover.ogg")
+	end,
+	tiltx = function()
 		TurnAngle(Vector(1, 0, 0), 1)
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,
-	[KEY_C] = function()
+	tiltxback = function()
 		TurnAngle(Vector(1, 0, 0), -1)
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,
-	[KEY_V] = function()
+	tilty = function()
 		TurnAngle(Vector(0, 1, 0), 1)
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,
-	[KEY_B] = function()
+	tiltyback = function()
 		TurnAngle(Vector(0, 1, 0), -1)
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,
-	[KEY_F] = function()
+	focus = function()
 		BuildModeFocus()
 	end,
-	[KEY_G] = function()
+	checkpoint = function()
 		if CurTime() < BuildModePlaceDelay then return end
 
 		local pos = CursorTrace().HitPos
@@ -784,33 +803,13 @@ buildmodeinputs = {
 
 		BuildModePlaceDelay = CurTime() + 0.05
 	end,
-	[KEY_D] = function(ignorecombo)
-		local shift = input.IsKeyDown(KEY_LSHIFT)
-		local ctrl = input.IsKeyDown(KEY_LCONTROL) or input.IsKeyDown(KEY_RCONTROL)
-
-		if (shift or ctrl or ignorecombo) and not camcontrol and not dragging and not table.IsEmpty(buildmode_selected) then
-			grabcopies = shift and not ignorecombo
-
-			local props = {}
-			local ents = {}
-
-			for k, _ in pairs(buildmode_selected) do
-				if buildmode_ents[k:GetClass()] then
-					table.insert(ents, k)
-				else
-					table.insert(props, k)
-				end
-			end
-
-			net.Start("BuildMode_Duplicate")
-				net.WriteTable(props)
-				net.WriteTable(ents)
-			net.SendToServer()
-
-			timer.Simple(0.1, LoadCheckpoints)
-		end
+	copy = function()
+		DuplicateSelected(false)
 	end,
-	[KEY_DELETE] = function()
+	copymove = function()
+		DuplicateSelected(true)
+	end,
+	delete = function()
 		if not dragging then
 			local props = {}
 
@@ -825,10 +824,7 @@ buildmodeinputs = {
 			net.SendToServer()
 		end
 	end,
-	[KEY_BACKSPACE] = function()
-		buildmodeinputs[KEY_DELETE]()
-	end,
-	[KEY_T] = function()
+	highlight = function()
 		if not dragging then
 			local props = {}
 
@@ -845,7 +841,7 @@ buildmodeinputs = {
 			end
 		end
 	end,
-	[KEY_PAD_MINUS] = function()
+	savebuild = function()
 		if table.Count(buildmode_selected) == 0 then return end
 
 		local save = {}
@@ -875,58 +871,52 @@ buildmodeinputs = {
 
 		BeatrunUI.Notify(text:format(#save, skipped), NOTIFY_HINT, 5)
 	end,
-	[KEY_PAD_PLUS] = function()
+	pastebuild = function()
 		local save = file.Read("beatrun/savedbuilds/save.txt", "DATA")
 		if not save then return end
 
 		Beatrun_SendCourseChunks("BuildMode_ReadSave", util.Compress(save))
 	end,
-	[KEY_N] = function()
+	grid = function()
 		gridindex = gridindex % #gridsizes + 1
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,
-	[KEY_M] = function()
-		local back = input.IsKeyDown(KEY_LSHIFT) and -1 or 1
+	anglestep = function()
+		local back = BuildModeShiftDown() and -1 or 1
 		anglestepindex = (anglestepindex - 1 + back) % #anglesteps + 1
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,
-	[KEY_J] = function()
+	facesnap = function()
 		BuildModeFaceSnap = not BuildModeFaceSnap
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,
-	[KEY_SPACE] = function()
-		if input.IsKeyDown(KEY_LCONTROL) and not camcontrol then BuildModeToggleUI() end
+	hideui = function()
+		BuildModeToggleUI()
 	end,
-	[KEY_L] = function()
-		if input.IsKeyDown(KEY_LSHIFT) and not camcontrol then
-			if not dragging then BuildModeForSelected(BuildModeSetLocked) end
-		else
-			BuildModeToggleList()
-		end
+	lock = function()
+		if not dragging then BuildModeForSelected(BuildModeSetLocked) end
 	end,
-	[KEY_Z] = function()
-		if not input.IsKeyDown(KEY_LCONTROL) and not input.IsKeyDown(KEY_RCONTROL) then return end
-
+	list = function()
+		BuildModeToggleList()
+	end,
+	undo = function()
 		net.Start("BuildMode_Undo")
 		net.SendToServer()
 	end,
-	[KEY_Y] = function()
-		if not input.IsKeyDown(KEY_LCONTROL) and not input.IsKeyDown(KEY_RCONTROL) then return end
-
+	redo = function()
 		net.Start("BuildMode_Redo")
 		net.SendToServer()
 	end,
-	[KEY_H] = function()
-		if input.IsKeyDown(KEY_LSHIFT) and not camcontrol then
-			if not dragging then BuildModeForSelected(BuildModeSetHidden) end
-		else
-			BuildModeToggleHelp()
-		end
+	hide = function()
+		if not dragging then BuildModeForSelected(BuildModeSetHidden) end
 	end,
-	[KEY_I] = function()
+	help = function()
+		BuildModeToggleHelp()
+	end,
+	ai = function()
 		local npcs = {}
 
 		for k, _ in pairs(buildmode_selected) do
@@ -1162,18 +1152,18 @@ function BuildModeInput(ply, bind, pressed, code)
 end
 
 local function KeyAxis(positive, negative)
-	return (input.IsKeyDown(positive) and 1 or 0) - (input.IsKeyDown(negative) and 1 or 0)
+	return (input.IsButtonDown(BuildModeFlyKey(positive)) and 1 or 0) - (input.IsButtonDown(BuildModeFlyKey(negative)) and 1 or 0)
 end
 
 function BuildModeCameraThink()
 	-- In fly mode the cursor is visible only when something else needs it: chat, a menu or the console
 	if not camcontrol or vgui.CursorVisible() then return end
 
-	local dir = camang:Forward() * KeyAxis(KEY_W, KEY_S) + camang:Right() * KeyAxis(KEY_D, KEY_A)
-	dir.z = dir.z + KeyAxis(KEY_SPACE, KEY_LCONTROL)
+	local dir = camang:Forward() * KeyAxis("forward", "back") + camang:Right() * KeyAxis("right", "left")
+	dir.z = dir.z + KeyAxis("up", "down")
 	dir:Normalize()
 
-	campos:Add(dir * camspeed * (input.IsKeyDown(KEY_LSHIFT) and 3 or 1) * RealFrameTime())
+	campos:Add(dir * camspeed * (input.IsButtonDown(BuildModeFlyKey("fast")) and 3 or 1) * RealFrameTime())
 end
 
 -- Turns the camera instead of the player
@@ -1216,8 +1206,8 @@ end
 local playkeydown = false
 
 hook.Add("Think", "BuildModePlayKey", function()
-	local down = input.IsKeyDown(KEY_P)
-	local pressed = down and not playkeydown
+	local down = input.IsKeyDown(BuildModeGetBind("play").key)
+	local pressed = down and not playkeydown and BuildModeKeyDown("play")
 	playkeydown = down
 
 	if not pressed or not BuildMode and not LocalPlayer().BuildModePlaying then return end
@@ -1505,7 +1495,7 @@ function BuildModeCommand(ply, ucmd)
 
 	gui.EnableScreenClicker(not camcontrol)
 
-	usedown = input.IsKeyDown(KEY_E) and BuildModeIndex ~= 0
+	usedown = BuildModeKeyDown("cycle")
 	if input.IsMouseDown(MOUSE_LEFT) and not mousedown then pressedui = BeatrunUI.IsCursorOverUI() end
 
 	mousedown = input.IsMouseDown(MOUSE_LEFT)
@@ -1530,16 +1520,16 @@ function BuildModeCommand(ply, ucmd)
 
 	if BeatrunUI.IsCursorOverUI() then
 		-- The cursor is over the object list after selecting there
-		if input.WasKeyPressed(KEY_DELETE) and not IsCoursesMenuOpen() then buildmodeinputs[KEY_DELETE]() end
-		if input.WasKeyPressed(KEY_A) and input.IsKeyDown(KEY_LCONTROL) then BuildModeSelectListed() end
+		if BuildModeKeyPressed("delete") and not IsCoursesMenuOpen() then buildmodeinputs.delete() end
+		if BuildModeKeyPressed("selectall") then BuildModeSelectListed() end
 
 		keytime = CurTime()
 
 		return
 	end
 
-	for keybind, func in pairs(buildmodeinputs) do
-		if input.WasKeyPressed(keybind) and not IsCoursesMenuOpen() then
+	for id, func in pairs(buildmodeinputs) do
+		if BuildModeKeyPressed(id) and not IsCoursesMenuOpen() then
 			func()
 		end
 	end
@@ -1633,7 +1623,7 @@ net.Receive("BuildMode", function()
 
 		if play then
 			LoadCheckpoints()
-			BeatrunUI.Notify("#beatrun.buildmode.play.back", NOTIFY_HINT, 5)
+			BeatrunUI.Notify(language.GetPhrase("beatrun.buildmode.keys.playback"):format(BuildModeKeyText("play")), NOTIFY_HINT, 5)
 		end
 
 		if IsValid(BodyAnim) then BodyAnim:SetRenderOrigin(nil) end
