@@ -232,7 +232,7 @@ local function StartCountdownHUD()
 end
 
 function CourseHUD()
-	if BeatrunUI.IsLargeWindowOpen() then return end
+	if BuildMode or BeatrunUI.IsLargeWindowOpen() then return end
 
 	local ply = LocalPlayer()
 	local vp = ply:GetSmoothViewPunchAngles()
@@ -403,7 +403,7 @@ function StartCourse(spawntime)
 	Course_StartTime = spawntime + 2 * faststartmult
 	lastcptime = Course_StartTime
 
-	if Course_Name ~= "" then
+	if Course_Name ~= "" and not BuildMode then
 		hook.Add("Think", "StartCountdown", StartCountdown)
 		hook.Add("HUDPaint", "StartCountdownHUD", StartCountdownHUD)
 		hook.Add("StartCommand", "StartFreeze", StartFreeze)

@@ -300,15 +300,19 @@ local REVERT_OP = {
 	move = "setpos",
 	highlight = "togglehr",
 	ai = "toggleai",
-	property = "setproperty"
+	property = "setproperty",
+	spawn = "setspawn"
 }
 
 local editseq = 0
+local spawnedits = {}
 
 -- Remembers who changed the entities last, so an undo doesn't revert someone else's work
 local function StampAction(ply, action)
 	editseq = editseq + 1
 	action.seq = editseq
+
+	if action.spawnpos then spawnedits[ply:UserID()] = editseq end
 
 	for _, item in ipairs(action.ents or action.items or { action.ent }) do
 		local ent = istable(item) and (item.source or item.ent) or item
@@ -348,14 +352,18 @@ local function Resolve(ply, ent)
 	return ent
 end
 
+local function EditedByOthers(ply, action, edits)
+	for id, seq in pairs(edits or {}) do
+		if id ~= ply:UserID() and seq > action.seq then return true end
+	end
+
+	return false
+end
+
 -- Returns nothing if another builder has the entity or changed it after this action
 local function ResolveOwn(ply, action, ent)
 	ent = Resolve(ply, ent)
-	if not IsValid(ent) or TakenBy(ply, ent) then return end
-
-	for id, seq in pairs(ent.BuildModeEdits or {}) do
-		if id ~= ply:UserID() and seq > action.seq then return end
-	end
+	if not IsValid(ent) or TakenBy(ply, ent) or EditedByOthers(ply, action, ent.BuildModeEdits) then return end
 
 	return ent
 end
@@ -574,6 +582,16 @@ local function ApplyOperation(ply, action)
 				count = count + 1
 			end
 		end
+	elseif action.op == "setspawn" and not EditedByOthers(ply, action, spawnedits) then
+		inverse.op = "setspawn"
+		inverse.spawnpos = Vector(Course_StartPos)
+		inverse.spawnang = Course_StartAng
+
+		Course_StartPos:Set(action.spawnpos)
+		Course_StartAng = action.spawnang
+		count = 1
+
+		Course_Sync()
 	end
 
 	timer.Simple(0, LoadCheckpoints)
@@ -590,7 +608,7 @@ local function StepHistory(ply, from, to, isRedo)
 	if action then
 		local inverse
 		inverse, count = ApplyOperation(ply, action)
-		skipped = #(action.ents or action.items or { action.ent }) - count
+		skipped = #(action.ents or action.items or { action.ent or true }) - count
 
 		if count > 0 then
 			StampAction(ply, inverse)
@@ -1018,11 +1036,15 @@ net.Receive("BuildMode_SetSpawn", function(len, ply)
 	local y = net.ReadFloat()
 	local z = net.ReadFloat()
 	local ang = net.ReadFloat()
+	local sum = x + y + z + ang
+
+	-- NaN and infinity
+	if sum ~= sum or math.abs(sum) == inf then return end
+
+	PushUndo(ply, { kind = "spawn", spawnpos = Vector(Course_StartPos), spawnang = Course_StartAng })
 
 	Course_StartPos:SetUnpacked(x, y, z)
 	Course_StartAng = ang
-
-	editseq = editseq + 1
 
 	Course_Sync()
 end)

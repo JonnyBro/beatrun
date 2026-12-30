@@ -158,6 +158,10 @@ You can change animations in the **Settings menu** under Gameplay.
 - [\[aka\]bomb's FOV Remap](https://steamcommunity.com/sharedfiles/filedetails/?id=2831115438) - CalcView fix (camera under map).
 - scubamaster96 - Background images.
 
+### Icons
+
+- [pixelarticons](https://github.com/halfmage/pixelarticons) - Build mode toolbar.
+
 ### Fonts
 
 > [!NOTE]

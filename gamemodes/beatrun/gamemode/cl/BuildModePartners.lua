@@ -26,7 +26,7 @@ function BuildModeSendSelection()
 	local count, changed = 0, false
 
 	for ent, _ in pairs(buildmode_selected) do
-		if IsValid(ent) then
+		if IsValid(ent) and ent ~= playerstart then
 			count = count + 1
 			changed = changed or not sentselection[ent]
 		end
@@ -40,7 +40,7 @@ function BuildModeSendSelection()
 		net.WriteUInt(count, 16)
 
 		for ent, _ in pairs(buildmode_selected) do
-			if IsValid(ent) then
+			if IsValid(ent) and ent ~= playerstart then
 				sentselection[ent] = true
 
 				net.WriteUInt(ent:EntIndex(), 16)
@@ -233,6 +233,11 @@ function BuildModeOpenInvites()
 
 		for _, ply in ipairs(players) do InviteRow(self, ply) end
 
-		if #players == 0 then UI.MakeLabel(self, L("beatrun.buildmode.invite.nobody"), nil, CurrentTheme().text.muted):Dock(TOP) end
+		if #players == 0 then
+			local empty = UI.MakeLabel(self, L("beatrun.buildmode.invite.nobody"), nil, CurrentTheme().text.muted)
+			empty:Dock(TOP)
+			empty:SetWrap(true)
+			empty:SetAutoStretchVertical(true)
+		end
 	end
 end

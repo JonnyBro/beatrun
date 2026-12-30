@@ -16,7 +16,7 @@ local hovered, active = nil, nil
 
 local function EntityCenter(ent)
 	-- A checkpoint is 10000 units tall
-	if ent:GetClass() == "tt_cp" or ent:IsNPC() then return ent:GetPos() end
+	if ent:GetClass() == "tt_cp" or ent:IsNPC() or ent == playerstart then return ent:GetPos() end
 
 	return ent:LocalToWorld(ent:OBBCenter())
 end
@@ -261,6 +261,26 @@ local function FinishDrag()
 		return
 	end
 
+	surface.PlaySound("buttonclick.ogg")
+
+	-- The spawn isn't an entity on the server
+	local spawn = ents[playerstart]
+
+	if spawn then
+		local pos, ang = BuildModeTransform(spawn.pos, spawn.ang, active.pivot, RotationAxis(), active.deg, active.delta)
+
+		BuildModeSetSpawn(pos, ang.y)
+		ClearPreview(playerstart)
+
+		ents[playerstart] = nil
+	end
+
+	if table.IsEmpty(ents) then
+		active = nil
+
+		return
+	end
+
 	net.Start("BuildMode_Transform")
 		for _, vec in ipairs({ active.pivot, RotationAxis(), active.delta }) do
 			net.WriteFloat(vec.x)
@@ -274,8 +294,6 @@ local function FinishDrag()
 
 		for ent, _ in pairs(ents) do net.WriteEntity(ent) end
 	net.SendToServer()
-
-	surface.PlaySound("buttonclick.ogg")
 
 	active = nil
 

@@ -35,6 +35,8 @@ local pickpad = Vector(8, 8, 8)
 local cpmins, cpmaxs = Vector(-24, -24, 0), Vector(24, 24, 48)
 
 -- Traces miss thin ziplines and hit huge checkpoints, so course entities are checked by their boxes
+local spawnmins, spawnmaxs = Vector(-16, -16, 0), Vector(16, 16, 72)
+
 local function PickEntity()
 	local dir = CursorVector() * 100000
 
@@ -60,6 +62,9 @@ local function PickEntity()
 			if fraction and fraction > 0 and fraction < closest then picked, closest = ent, fraction end
 		end
 	end
+
+	local _, _, fraction = util.IntersectRayWithOBB(campos, dir, Course_StartPos, angle_zero, spawnmins, spawnmaxs)
+	if fraction and fraction > 0 and fraction < closest then picked = playerstart end
 
 	local owner = picked and BuildModeTakenBy(picked)
 	if not owner then return picked end
@@ -474,6 +479,18 @@ function BuildModeGhost()
 	render.DrawLine(tracer.StartPos + eyeang:Forward() * 5, ghostpos, axiscolors[3])
 end
 
+function BuildModeSetSpawn(pos, ang)
+	net.Start("BuildMode_SetSpawn")
+		net.WriteFloat(pos.x)
+		net.WriteFloat(pos.y)
+		net.WriteFloat(pos.z)
+		net.WriteFloat(ang)
+	net.SendToServer()
+
+	Course_StartPos:Set(pos)
+	Course_StartAng = ang
+end
+
 function BuildModePlayerStart()
 	playerstartang.y = Course_StartAng
 
@@ -737,21 +754,7 @@ buildmodeinputs = {
 	[KEY_S] = function()
 		if camcontrol then return end
 
-		local pos = CursorTrace().HitPos
-		local ang = camang.y
-
-		Course_StartPos:Set(pos)
-
-		net.Start("BuildMode_SetSpawn")
-			net.WriteFloat(pos.x)
-			net.WriteFloat(pos.y)
-			net.WriteFloat(pos.z)
-			net.WriteFloat(ang)
-		net.SendToServer()
-
-		Course_StartPos:Set(pos)
-
-		Course_StartAng = ang
+		BuildModeSetSpawn(CursorTrace().HitPos, camang.y)
 	end,
 	[KEY_D] = function(ignorecombo)
 		local shift = input.IsKeyDown(KEY_LSHIFT)
@@ -766,7 +769,7 @@ buildmodeinputs = {
 			for k, _ in pairs(buildmode_selected) do
 				if buildmode_ents[k:GetClass()] then
 					table.insert(ents, k)
-				else
+				elseif k ~= playerstart then
 					table.insert(props, k)
 				end
 			end
@@ -784,7 +787,8 @@ buildmodeinputs = {
 			local props = {}
 
 			for k, _ in pairs(buildmode_selected) do
-				table.insert(props, k)
+				if k ~= playerstart then table.insert(props, k) end
+
 				buildmode_selected[k] = nil
 			end
 
@@ -859,6 +863,9 @@ buildmodeinputs = {
 		BuildModeFaceSnap = not BuildModeFaceSnap
 
 		surface.PlaySound("buttonrollover.ogg")
+	end,
+	[KEY_SPACE] = function()
+		if input.IsKeyDown(KEY_LCONTROL) and not camcontrol then BuildModeToggleUI() end
 	end,
 	[KEY_L] = function()
 		BuildModeToggleList()

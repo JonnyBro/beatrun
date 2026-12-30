@@ -1,5 +1,30 @@
 local UI = BeatrunUI
-local S, L = UI.S, UI.L
+local L = UI.L
+
+-- On big screens the editor grows slower than the menus and leaves more space for the scene
+local function EditorScale()
+	local scale = ScrH() / 1080
+
+	return scale > 1 and 1 + (scale - 1) * 0.35 or scale
+end
+
+local function S(px)
+	return math.max(1, math.Round(px * EditorScale()))
+end
+
+local function CreateEditorFont()
+	surface.CreateFont("BeatrunEditor", {
+		font = "x14y24pxHeadUpDaisy",
+		extended = true,
+		antialias = false,
+		shadow = true,
+		scanlines = 2,
+		weight = 500,
+		size = S(18)
+	})
+end
+
+CreateEditorFont()
 
 local iconcache = {}
 local iconqueue = {}
@@ -270,8 +295,9 @@ local function SelectItem(id)
 end
 
 local panels = {}
-local paletteWidth = 0
-local paletteState = { category = "blocks", query = "", hovered = nil }
+local layout = { left = true, bottom = true, right = true, hidden = false }
+local docks = {}
+local paletteState = { category = "blocks", query = "" }
 local helpPanel
 
 local function Root(className)
@@ -284,9 +310,24 @@ local function Root(className)
 	return panel
 end
 
-local function PaintBox(panel, w, h, withEdge)
-	UI.PaintWindowBackground(panel, w, h)
-	UI.PaintPanel(w, h, Color(0, 0, 0, 0), withEdge)
+local function PaintDock(panel, w, h)
+	local theme = CurrentTheme()
+
+	if theme.blur then UI.DrawPanelBlur(panel) end
+
+	surface.SetDrawColor(theme.bg)
+	surface.DrawRect(0, 0, w, h)
+
+	surface.SetDrawColor(theme.border)
+	surface.DrawOutlinedRect(0, 0, w, h, 1)
+end
+
+local function DockTitle(parent, text)
+	local label = UI.MakeLabel(parent, L(text), "BeatrunEditor", CurrentTheme().text.muted)
+	label:Dock(TOP)
+	label:DockMargin(0, 0, 0, S(6))
+
+	return label
 end
 
 local function AngleText()
@@ -295,78 +336,70 @@ local function AngleText()
 	return string.format("%d %d %d", math.Round(p), math.Round(y), math.Round(r))
 end
 
-local function BuildStatus()
+local function StatusText()
+	local state = BuildModeGetState()
+
+	if state.dragging then
+		local text = L("beatrun.buildmode.tool.moving"):format(state.selected)
+		if state.axis then text = text .. " | " .. L("beatrun.buildmode.tool.axis"):format(string.upper(state.axis)) end
+
+		return text
+	end
+
+	if BuildModeIndex == 0 then return L("beatrun.buildmode.selected"):format(state.selected) end
+
+	local item = ItemById(BuildModeIndex)
+	local parts = {
+		L("beatrun.buildmode.tool.placing"):format(item and item.name or tostring(BuildModeIndex)),
+		L("beatrun.buildmode.property.angle") .. ": " .. AngleText(),
+		L("beatrun.buildmode.hint.distance") .. ": " .. math.Round(state.distance)
+	}
+
+	if state.secondPoint then table.insert(parts, 2, L("beatrun.buildmode.tool.secondpoint")) end
+	if BuildModeSpawnable(BuildModeIndex) == "npc" then table.insert(parts, 2, L(BuildModePlaceAI and "beatrun.buildmode.tool.aion" or "beatrun.buildmode.tool.aioff")) end
+
+	return table.concat(parts, " | ")
+end
+
+-- Panels with a tip function show its text here while they are hovered
+local function BuildTooltip()
 	local panel = Root()
-	panel:SetPos(S(20), S(20))
 	panel:SetMouseInputEnabled(false)
+	panel:SetZPos(100)
 
-	local pad = S(14)
-	local lineLarge = draw.GetFontHeight("BeatrunUILarge")
-	local line = draw.GetFontHeight("BeatrunUI")
-	local lineSmall = draw.GetFontHeight("BeatrunUISmall")
-
-	panel:SetSize(S(360), pad * 2 + lineLarge + line + lineSmall + S(8))
-
-	local lines = {}
+	local text
 
 	panel.Think = function(self)
-		local state = BuildModeGetState()
-		local tool
+		local hovered = vgui.GetHoveredPanel()
+		text = IsValid(hovered) and hovered.tip and hovered.tip() or nil
 
-		if state.dragging then
-			tool = L("beatrun.buildmode.tool.moving"):format(state.selected)
+		if not text then return end
 
-			if state.axis then tool = tool .. " | " .. L("beatrun.buildmode.tool.axis"):format(string.upper(state.axis)) end
-		elseif BuildModeIndex ~= 0 then
-			local item = ItemById(BuildModeIndex)
+		surface.SetFont("BeatrunEditor")
 
-			tool = L("beatrun.buildmode.tool.placing"):format(item and item.name or tostring(BuildModeIndex))
+		local w, h = surface.GetTextSize(text)
+		w, h = w + S(16), h + S(8)
 
-			if state.secondPoint then tool = tool .. " | " .. L("beatrun.buildmode.tool.secondpoint") end
+		local x, y = hovered:LocalToScreen(0, 0)
+		local below = y + hovered:GetTall() + S(6)
 
-			local kind = BuildModeSpawnable(BuildModeIndex)
-			if kind == "npc" then tool = tool .. " | " .. L(BuildModePlaceAI and "beatrun.buildmode.tool.aion" or "beatrun.buildmode.tool.aioff") end
-		else
-			tool = L("beatrun.buildmode.tool.select")
-		end
-
-		local grid = state.grid > 0 and tostring(state.grid) or L("beatrun.buildmode.off")
-
-		lines[1] = "★ " .. string.upper(L("beatrun.buildmode.title"))
-		lines[2] = string.upper(tool)
-		lines[3] = L("beatrun.buildmode.status"):format(state.selected, AngleText(), grid, math.Round(state.distance))
-
-		local width = 0
-
-		for i, font in ipairs({ "BeatrunUILarge", "BeatrunUI", "BeatrunUISmall" }) do
-			surface.SetFont(font)
-			width = math.max(width, surface.GetTextSize(lines[i]))
-		end
-
-		width = math.max(S(360), width + S(4) + pad * 2)
-
-		if self:GetWide() ~= width then self:SetWide(width) end
+		self:SetSize(w, h)
+		self:SetPos(math.Clamp(x + (hovered:GetWide() - w) / 2, S(4), ScrW() - w - S(4)), below + h < ScrH() / 2 and below or y - h - S(6))
 	end
 
 	panel.Paint = function(self, w, h)
-		if not lines[1] then return end
+		if not text then return end
 
 		local theme = CurrentTheme()
-		local x = S(4) + pad
-		local y = pad
 
-		PaintBox(self, w, h, true)
+		surface.SetDrawColor(20, 20, 20, 245)
+		surface.DrawRect(0, 0, w, h)
 
-		draw.SimpleText(lines[1], "BeatrunUILarge", x, y, theme.text.primary)
-		y = y + lineLarge + S(4)
+		surface.SetDrawColor(theme.accent)
+		surface.DrawOutlinedRect(0, 0, w, h, 1)
 
-		draw.SimpleText(lines[2], "BeatrunUI", x, y, theme.accent)
-		y = y + line + S(4)
-
-		draw.SimpleText(lines[3], "BeatrunUISmall", x, y, theme.text.muted)
+		draw.SimpleText(text, "BeatrunEditor", w / 2, h / 2, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 	end
-
-	return panel
 end
 
 local function OpenFieldEditor(field, placeholder, text, onChange, onEnter)
@@ -384,7 +417,7 @@ local function OpenFieldEditor(field, placeholder, text, onChange, onEnter)
 
 	local entry = UI.MakeTextEntry(editor, placeholder)
 	entry:Dock(FILL)
-	entry:SetFont("BeatrunUISmall")
+	entry:SetFont("BeatrunEditor")
 	entry:SetText(text or "")
 	entry:SetUpdateOnType(true)
 	entry:RequestFocus()
@@ -419,7 +452,7 @@ local function OpenFieldEditor(field, placeholder, text, onChange, onEnter)
 	end
 end
 
-local function PaintField(field, w, h, text, placeholder)
+local function PaintField(field, w, h, text, placeholder, stripe)
 	local theme = CurrentTheme()
 
 	surface.SetDrawColor(theme.panels.primary)
@@ -428,14 +461,26 @@ local function PaintField(field, w, h, text, placeholder)
 	surface.SetDrawColor(field:IsHovered() and theme.text.muted or theme.border)
 	surface.DrawOutlinedRect(0, 0, w, h, 1)
 
+	if stripe then
+		surface.SetDrawColor(stripe)
+		surface.DrawRect(0, 0, S(3), h)
+	end
+
 	if IsValid(field.editor) then return end
 
 	local empty = text == ""
 
-	draw.SimpleText(empty and L(placeholder) or text, "BeatrunUISmall", 5, h / 2, empty and theme.text.muted or theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(empty and L(placeholder) or text, "BeatrunEditor", S(7), h / 2, empty and theme.text.muted or theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 end
 
 local function SetProperty(ent, name, value)
+	if ent == playerstart then
+		local pos = Vector(Course_StartPos)
+		if name ~= "yaw" then pos[name] = value end
+
+		return BuildModeSetSpawn(pos, name == "yaw" and value or Course_StartAng)
+	end
+
 	net.Start("BuildMode_Property")
 		net.WriteEntity(ent)
 		net.WriteString(name)
@@ -449,6 +494,8 @@ end
 local function ShownPos(ent) return ent:GetRenderOrigin() or ent:GetPos() end
 local function ShownAng(ent) return ent:GetRenderAngles() or ent:GetAngles() end
 
+local AXIS_X, AXIS_Y, AXIS_Z = Color(230, 60, 60), Color(80, 200, 80), Color(70, 120, 255)
+
 local function PropertyRows(ent)
 	local class = ent:GetClass()
 	local rows = {}
@@ -457,35 +504,35 @@ local function PropertyRows(ent)
 	local function Toggle(label, get, click) table.insert(rows, { label = label, get = get, click = click }) end
 
 	Number(ent.GetEndPos and "start" or "position", {
-		{ "x", "X", function() return ShownPos(ent).x end },
-		{ "y", "Y", function() return ShownPos(ent).y end },
-		{ "z", "Z", function() return ShownPos(ent).z end }
+		{ "x", AXIS_X, function() return ShownPos(ent).x end },
+		{ "y", AXIS_Y, function() return ShownPos(ent).y end },
+		{ "z", AXIS_Z, function() return ShownPos(ent).z end }
 	})
 
-	local yaw = { "yaw", "Y", function() return ShownAng(ent).y end }
+	local yaw = { "yaw", AXIS_Z, function() return ShownAng(ent).y end }
 
 	if ent.GetEndPos then
 		Number("end", {
-			{ "endx", "X", function() return ent:GetEndPos().x end },
-			{ "endy", "Y", function() return ent:GetEndPos().y end },
-			{ "endz", "Z", function() return ent:GetEndPos().z end }
+			{ "endx", AXIS_X, function() return ent:GetEndPos().x end },
+			{ "endy", AXIS_Y, function() return ent:GetEndPos().y end },
+			{ "endz", AXIS_Z, function() return ent:GetEndPos().z end }
 		})
-	elseif class == "br_ladder" or class == "br_balance" or ent:IsNPC() then
+	elseif class == "br_ladder" or class == "br_balance" or ent:IsNPC() or ent == playerstart then
 		Number("angle", { yaw })
 	elseif class ~= "tt_cp" then
 		Number("angle", {
-			{ "pitch", "P", function() return ShownAng(ent).p end },
+			{ "pitch", AXIS_Y, function() return ShownAng(ent).p end },
 			yaw,
-			{ "roll", "R", function() return ShownAng(ent).r end }
+			{ "roll", AXIS_X, function() return ShownAng(ent).r end }
 		})
 	end
 
 	if class == "br_ladder" then
-		Number("length", { { "length", "", function() return ent:GetLadderHeight() + 75 end } })
+		Number("length", { { "length", nil, function() return ent:GetLadderHeight() + 75 end } })
 	elseif class == "br_balance" then
-		Number("length", { { "length", "", function() return ent:GetBalanceLength() end } })
+		Number("length", { { "length", nil, function() return ent:GetBalanceLength() end } })
 	elseif class == "tt_cp" then
-		Number("number", { { "cpnum", "", function() return ent:GetCPNum() end } })
+		Number("number", { { "cpnum", nil, function() return ent:GetCPNum() end } })
 	elseif class == "br_zipline" then
 		Toggle("twoway", function() return ent:GetTwoWay() end, function() SetProperty(ent, "twoway", ent:GetTwoWay() and 0 or 1) end)
 	elseif class == "prop_physics" and not buildmode_propmatsblacklist[buildmode_props_index[ent:GetModel()]] then
@@ -498,56 +545,73 @@ local function PropertyRows(ent)
 end
 
 local function PropertyTitle(ent)
+	if ent == playerstart then return L("beatrun.buildmode.spawn") end
+
 	local class = ent:GetClass()
 	local model = string.lower(ent:GetModel() or "")
 	local id = BuildModeEntitySpawnable(ent) or class == "prop_physics" and (buildmode_props_index[model] or model) or class
 	local item = ItemById(id)
 
-	return string.upper(item and item.name or class)
+	return item and item.name or class
 end
 
-local function FormatNumber(value)
-	local text = string.format("%.2f", value)
+local function FormatNumber(value, digits)
+	local text = string.format("%." .. (digits or 2) .. "f", value)
 
 	-- Without zeros at the end and "-0"
-	text = string.gsub(string.gsub(text, "0+$", ""), "%.$", "")
+	if string.find(text, ".", 1, true) then text = string.gsub(string.gsub(text, "0+$", ""), "%.$", "") end
 
 	return text == "-0" and "0" or text
 end
 
-local function BuildProperties(x, y)
+local function BuildInspector()
 	local panel = Root()
-	panel:SetPos(x, y)
-	panel:SetWide(S(360))
+	panel:SetWide(S(320))
 
 	local pad = S(12)
-	local labelW = S(90)
 	local rowH = S(28)
 	local gap = S(6)
-	local titleH = draw.GetFontHeight("BeatrunUI") + S(8)
+	local lineH = draw.GetFontHeight("BeatrunEditor")
 	local title = ""
 
 	panel.Paint = function(self, w, h)
-		if not IsValid(self.ent) then return end
+		local theme = CurrentTheme()
+		local count = table.Count(buildmode_selected)
 
-		PaintBox(self, w, h)
+		PaintDock(self, w, h)
 
-		draw.SimpleText(title, "BeatrunUI", pad, pad, CurrentTheme().text.primary)
+		draw.SimpleText(L("beatrun.buildmode.properties"), "BeatrunEditor", pad, pad, theme.text.muted)
+
+		if IsValid(self.ent) then
+			draw.SimpleText(title, "BeatrunEditor", pad, pad + lineH + gap, theme.text.primary)
+		else
+			draw.SimpleText(L("beatrun.buildmode.selected"):format(count), "BeatrunEditor", pad, pad + lineH + gap, theme.text.muted)
+		end
 	end
 
-	local function AddField(row, i, count, data)
-		local name, prefix, get = unpack(data)
-		local fieldW = (panel:GetWide() - pad * 2 - labelW - gap * (count - 1)) / count
+	local function AddField(row, x, w, data)
+		local name, stripe, get = data[1], data[2], data[3]
 
 		local field = vgui.Create("DButton", row)
 		field:SetText("")
-		field:SetPos(labelW + (i - 1) * (fieldW + gap), 0)
-		field:SetSize(fieldW, rowH)
+		field:SetPos(x, row:GetTall() - rowH)
+		field:SetSize(w, rowH)
 
 		local ent = panel.ent
 
-		field.Paint = function(self, w, h)
-			if IsValid(ent) then PaintField(self, w, h, string.TrimLeft(prefix .. " " .. FormatNumber(get())), "") end
+		field.Paint = function(self, fw, fh)
+			if not IsValid(ent) then return end
+
+			local text
+
+			surface.SetFont("BeatrunEditor")
+
+			for digits = 2, 0, -1 do
+				text = FormatNumber(get(), digits)
+				if surface.GetTextSize(text) <= fw - S(8) then break end
+			end
+
+			PaintField(self, fw, fh, text, "", stripe)
 		end
 
 		field.DoClick = function(self)
@@ -564,32 +628,40 @@ local function BuildProperties(x, y)
 	local function Fill(ent)
 		panel:Clear()
 		panel.ent = ent
-		panel:SetMouseInputEnabled(ent ~= nil)
 
 		if not ent then return end
 
 		title = PropertyTitle(ent)
 
-		local top = pad + titleH
+		local width = panel:GetWide() - pad * 2
+		local half = math.floor(width / 2)
+		local top = pad + (lineH + gap) * 2 + gap
 
 		for _, data in ipairs(PropertyRows(ent)) do
+			-- Three numbers don't fit next to the label
+			local tall = data.fields and #data.fields > 1
+
 			local row = vgui.Create("DPanel", panel)
 			row:SetPos(pad, top)
-			row:SetSize(panel:GetWide() - pad * 2, rowH)
+			row:SetSize(width, tall and lineH + S(4) + rowH or rowH)
 
 			local label = L("beatrun.buildmode.property." .. data.label)
 
 			row.Paint = function(self, w, h)
-				draw.SimpleText(label, "BeatrunUISmall", 0, h / 2, CurrentTheme().text.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+				draw.SimpleText(label, "BeatrunEditor", 0, tall and 0 or h / 2, CurrentTheme().text.muted, TEXT_ALIGN_LEFT, tall and TEXT_ALIGN_TOP or TEXT_ALIGN_CENTER)
 			end
 
-			if data.fields then
-				for i, field in ipairs(data.fields) do AddField(row, i, #data.fields, field) end
+			if tall then
+				local fieldW = math.floor((width - gap * (#data.fields - 1)) / #data.fields)
+
+				for i, field in ipairs(data.fields) do AddField(row, (i - 1) * (fieldW + gap), fieldW, field) end
+			elseif data.fields then
+				AddField(row, half, width - half, data.fields[1])
 			else
 				local button = vgui.Create("DButton", row)
 				button:SetText("")
-				button:SetPos(labelW, 0)
-				button:SetSize(row:GetWide() - labelW, rowH)
+				button:SetPos(half, 0)
+				button:SetSize(width - half, rowH)
 				button.DoClick = data.click
 
 				button.Paint = function(self, w, h)
@@ -597,10 +669,8 @@ local function BuildProperties(x, y)
 				end
 			end
 
-			top = top + rowH + gap
+			top = top + row:GetTall() + S(10)
 		end
-
-		panel:SetTall(top - gap + pad)
 	end
 
 	panel.Think = function(self)
@@ -611,7 +681,7 @@ local function BuildProperties(x, y)
 		if ent ~= self.ent then Fill(ent) end
 	end
 
-	Fill(nil)
+	return panel
 end
 
 local CURSOR = {
@@ -636,70 +706,39 @@ local function DrawCursorIcon(w, h, color)
 	surface.DrawPoly(cursorPoly)
 end
 
-local function BuildPalette(width, height)
+local function BuildPalette()
 	local panel = Root()
-	panel:SetSize(width, height)
-	panel:SetPos(ScrW() - S(20) - width, S(20))
-	panel:DockPadding(0, 0, 0, S(10))
+	panel:SetSize(ScrW(), S(196))
+	panel:DockPadding(S(12), S(6), S(6), S(8))
 
-	panel.Paint = function(self, w, h) PaintBox(self, w, h) end
+	panel.Paint = function(self, w, h) PaintDock(self, w, h) end
 
-	local tabs = UI.MakeTabBar(panel, 34)
-	tabs.tabPadding = S(14)
-	tabs.wrap = true
+	local header = vgui.Create("DPanel", panel)
+	header:SetTall(S(30))
+	header:Dock(TOP)
+	header:DockMargin(0, 0, S(6), S(8))
+	header.Paint = nil
 
-	local searchRow = vgui.Create("DPanel", panel)
-	searchRow:SetTall(S(32))
-	searchRow:Dock(TOP)
-	searchRow:DockMargin(S(12), S(10), S(12), S(8))
-	searchRow.Paint = nil
-
-	local search = vgui.Create("DButton", searchRow)
-	search:Dock(FILL)
+	-- Search, or a model path in the custom category
+	local search = vgui.Create("DButton", header)
+	search:SetWide(S(380))
+	search:Dock(RIGHT)
 	search:SetText("")
 	search:SetCursor("beam")
 
-	search.Paint = function(self, w, h) PaintField(self, w, h, paletteState.query, "#beatrun.buildmode.search") end
+	local function IsPathField() return paletteState.category == "custom" and paletteState.query == "" end
 
-	local customInfo = vgui.Create("DPanel", panel)
-	customInfo:Dock(TOP)
-	customInfo:DockMargin(S(12), S(10), S(12), S(8))
-	customInfo:SetVisible(false)
-	customInfo.Paint = nil
+	search.Paint = function(self, w, h)
+		PaintField(self, w, h, paletteState.query, IsPathField() and "#beatrun.buildmode.custom.path" or "#beatrun.buildmode.search")
+	end
 
-	local infoText = UI.MakeLabel(customInfo, "#beatrun.buildmode.custom.info", "AEUIDefault", CurrentTheme().text.muted)
+	local infoText = UI.MakeLabel(panel, "#beatrun.buildmode.custom.info", "AEUIDefault", CurrentTheme().text.muted)
 	infoText:Dock(TOP)
+	infoText:DockMargin(0, 0, S(6), S(6))
 	infoText:SetWrap(true)
 	infoText:SetAutoStretchVertical(true)
 
-	local pathRow = vgui.Create("DButton", customInfo)
-	pathRow:SetTall(S(32))
-	pathRow:Dock(TOP)
-	pathRow:DockMargin(0, S(8), 0, 0)
-	pathRow:SetText("")
-	pathRow:SetCursor("beam")
-
-	pathRow.Paint = function(self, w, h) PaintField(self, w, h, "", "#beatrun.buildmode.custom.path") end
-
-	customInfo.PerformLayout = function(self)
-		self:SizeToChildren(false, true)
-	end
-
-	local footer = vgui.Create("DPanel", panel)
-	footer:SetTall(draw.GetFontHeight("BeatrunUISmall") + S(8))
-	footer:Dock(BOTTOM)
-	footer:DockMargin(S(12), S(6), S(12), 0)
-
-	footer.Paint = function(self, w, h)
-		local theme = CurrentTheme()
-		local item = paletteState.hovered or ItemById(BuildModeIndex)
-		local text = item and item.name or L("beatrun.buildmode.tool.select")
-
-		draw.SimpleText(text, "BeatrunUISmall", 0, h / 2, item and theme.text.primary or theme.text.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-	end
-
 	local scroll = UI.MakeScroll(panel)
-	scroll:DockMargin(S(12), 0, S(4), 0)
 
 	local grid = scroll:Add("DIconLayout")
 	grid:Dock(TOP)
@@ -746,26 +785,20 @@ local function BuildPalette(width, height)
 			end
 		end
 
-		btn.OnCursorEntered = function() paletteState.hovered = item end
-
-		btn.OnCursorExited = function()
-			if paletteState.hovered == item then paletteState.hovered = nil end
-		end
+		btn.tip = function() return item and item.name or L("beatrun.buildmode.tool.select") end
 
 		btn.DoClick = function() SelectItem(item and item.id or 0) end
 	end
 
 	local function Rebuild()
 		grid:Clear()
-		paletteState.hovered = nil
 
 		AddCell(nil)
 
 		local query = string.lower(string.Trim(paletteState.query))
 		local custom = paletteState.category == "custom" and query == ""
 
-		searchRow:SetVisible(not custom)
-		customInfo:SetVisible(custom)
+		infoText:SetVisible(custom)
 		panel:InvalidateLayout()
 
 		if custom then
@@ -794,16 +827,50 @@ local function BuildPalette(width, height)
 	end
 
 	for _, cat in ipairs(CATEGORIES) do
-		tabs:AddTab(cat.key, cat.label, function(key)
-			paletteState.category = key
+		local tab = vgui.Create("DButton", header)
+		tab:SetText(L(cat.label))
+		tab:SetFont("BeatrunEditor")
+		tab:SizeToContentsX(S(24))
+		tab:Dock(LEFT)
 
+		tab.Paint = function(self, w, h)
+			local theme = CurrentTheme()
+			local active = paletteState.category == cat.key
+
+			self:SetTextColor(active and theme.text.primary or self:IsHovered() and theme.accent or theme.text.muted)
+
+			if active then
+				surface.SetDrawColor(theme.accent)
+				surface.DrawRect(0, h - S(3), w, S(3))
+			end
+		end
+
+		tab.DoClick = function()
+			paletteState.category = cat.key
 			paletteState.query = ""
 
 			Rebuild()
-		end)
+		end
+	end
+
+	local function AddModel(value)
+		local model = string.lower(string.Trim(string.Replace(value, "\\", "/")))
+		if model == "" then return end
+
+		if not BuildModeIsValidModelPath(model) then
+			notification.AddLegacy(L("beatrun.buildmode.custom.invalid"):format(model), NOTIFY_ERROR, 4)
+			surface.PlaySound("buttons/button10.wav")
+
+			return
+		end
+
+		SelectItem(model)
+		Rebuild()
 	end
 
 	search.DoClick = function(self)
+		if IsPathField() then return OpenFieldEditor(self, "#beatrun.buildmode.custom.path", "", nil, AddModel) end
+
 		OpenFieldEditor(self, "#beatrun.buildmode.search", paletteState.query, function(value)
 			paletteState.query = value
 
@@ -819,148 +886,152 @@ local function BuildPalette(width, height)
 
 		panel.placedCount = count
 
-		if paletteState.category == "custom" and paletteState.query == "" then Rebuild() end
+		if IsPathField() then Rebuild() end
 	end
 
-	pathRow.DoClick = function(self)
-		OpenFieldEditor(self, "#beatrun.buildmode.custom.path", "", nil, function(value)
-			local model = string.lower(string.Trim(string.Replace(value, "\\", "/")))
-			if model == "" then return end
-
-			if not BuildModeIsValidModelPath(model) then
-				notification.AddLegacy(L("beatrun.buildmode.custom.invalid"):format(model), NOTIFY_ERROR, 4)
-				surface.PlaySound("buttons/button10.wav")
-
-				return
-			end
-
-			SelectItem(model)
-			Rebuild()
-		end)
-	end
-
-	tabs:Select(paletteState.category)
+	Rebuild()
 
 	return panel
 end
 
-local function BuildActions(x, y, width)
+local ApplyLayout
+
+local function ToggleDock(name)
+	layout[name] = not layout[name]
+
+	ApplyLayout()
+end
+
+-- Icons are from pixelarticons, (c) 2019 Gerrit Halfmann, MIT license
+local ICON_SIZE = 24
+
+local function BuildToolbar()
 	local panel = Root()
-	panel:SetPos(x, y)
-	panel:SetWide(width)
-	panel:DockPadding(S(12), S(12), S(12), S(12))
+	panel:SetSize(ScrW(), S(40))
 
-	panel.Paint = function(self, w, h) PaintBox(self, w, h) end
+	panel.Paint = function(self, w, h) PaintDock(self, w, h) end
 
-	local gap = S(6)
-	local rows = {}
+	local size = S(32)
+	local margin = (panel:GetTall() - size) / 2
 
-	local function Row()
-		local row = vgui.Create("DPanel", panel)
-		row:SetTall(S(32))
-		row:Dock(TOP)
-		row:DockMargin(0, 0, 0, gap)
-		row.Paint = nil
+	local function HasSelection() return next(buildmode_selected) ~= nil end
 
-		row.PerformLayout = function(self, w)
-			local children = self:GetChildren()
-			local bw = (w - gap * (#children - 1)) / #children
+	local function Tool(icon, tip, key, onClick, options)
+		options = options or {}
 
-			for i, child in ipairs(children) do
-				child:SetPos((i - 1) * (bw + gap), 0)
-				child:SetSize(bw, self:GetTall())
-			end
+		local material = Material("vgui/editor/icons/" .. icon .. ".png")
+
+		-- Pixel icons are sharp only at their own size or a multiple of it
+		local iconsize = S(ICON_SIZE)
+		if iconsize > ICON_SIZE then iconsize = iconsize - iconsize % ICON_SIZE end
+
+		local btn = vgui.Create("DButton", panel)
+		btn:SetText("")
+		btn:SetCursor("hand")
+		btn:SetSize(options.width or size, size)
+
+		btn.tip = function() return L(tip) .. (key and "  [" .. key .. "]" or "") end
+
+		btn.DoClick = function()
+			if not options.enabled or options.enabled() then onClick() end
 		end
 
-		table.insert(rows, row)
+		btn.Paint = function(self, w, h)
+			local theme = CurrentTheme()
+			local enabled = not options.enabled or options.enabled()
+			local color = enabled and theme.text.primary or theme.text.dark
 
-		return row
-	end
-
-	local function Action(row, text, key, style, onClick, needsSelection)
-		local btn = UI.MakeButton(row, string.upper(L(text)) .. "  [" .. key .. "]", style, "BeatrunUISmall")
-
-		btn.DoClick = onClick
-
-		if needsSelection then
-			btn.Think = function(self)
-				local enabled = table.Count(buildmode_selected) > 0
-				if self:IsEnabled() ~= enabled then self:SetEnabled(enabled) end
+			if options.active and options.active() then
+				surface.SetDrawColor(ColorAlpha(theme.accent, 90))
+				surface.DrawRect(0, 0, w, h)
 			end
+
+			if enabled and self:IsHovered() then
+				surface.SetDrawColor(theme.accent)
+				surface.DrawOutlinedRect(0, 0, w, h, 1)
+			end
+
+			local offset = math.floor((h - iconsize) / 2)
+
+			surface.SetDrawColor(color)
+			surface.SetMaterial(material)
+			surface.DrawTexturedRect(offset, offset, iconsize, iconsize)
+
+			if options.text then draw.SimpleText(options.text(), "BeatrunEditor", h, h / 2, color, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER) end
 		end
 
 		return btn
 	end
 
-	local selection = Row()
-	Action(selection, "#beatrun.buildmode.action.move", "W", "secondary", function() buildmodeinputs[KEY_W]() end, true)
-	Action(selection, "#beatrun.buildmode.action.rotate", "R", "secondary", function() BuildModeTool = "rotate" end, true)
-	Action(selection, "#beatrun.buildmode.action.copy", "CTRL+D", "secondary", function() buildmodeinputs[KEY_D](true) end, true)
+	local function TextWidth(text)
+		surface.SetFont("BeatrunEditor")
 
-	local selection2 = Row()
-	Action(selection2, "#beatrun.buildmode.action.highlight", "T", "secondary", function() buildmodeinputs[KEY_T]() end, true)
-	Action(selection2, "#beatrun.buildmode.action.delete", "DEL", "danger", function() buildmodeinputs[KEY_DELETE]() end, true)
-
-	local history = Row()
-	Action(history, "#beatrun.buildmode.action.undo", "CTRL+Z", "secondary", function()
-		net.Start("BuildMode_Undo")
-		net.SendToServer()
-	end)
-
-	Action(history, "#beatrun.buildmode.action.redo", "CTRL+Y", "secondary", function()
-		net.Start("BuildMode_Redo")
-		net.SendToServer()
-	end)
-
-	local tools = Row()
-	local gridBtn = Action(tools, "#beatrun.buildmode.action.grid", "N", "secondary", function() buildmodeinputs[KEY_N]() end)
-
-	gridBtn.Think = function(self)
-		local grid = BuildModeGridSize()
-		local text = string.upper(L("beatrun.buildmode.action.grid")) .. ": " .. (grid > 0 and grid or string.upper(L("beatrun.buildmode.off"))) .. "  [N]"
-
-		if self:GetText() ~= text then self:SetText(text) end
+		return size + surface.GetTextSize(text) + S(10)
 	end
 
-	local angleBtn = Action(tools, "#beatrun.buildmode.action.anglestep", "M", "secondary", function() buildmodeinputs[KEY_M]() end)
+	local function StepText(value) return value > 0 and tostring(value) or L("beatrun.buildmode.off") end
 
-	angleBtn.Think = function(self)
-		local step = BuildModeAngleStep()
-		local text = string.upper(L("beatrun.buildmode.action.anglestep")) .. ": " .. (step > 0 and step or string.upper(L("beatrun.buildmode.off"))) .. "  [M]"
+	-- false is a gap between groups
+	local function Place(x, buttons)
+		for _, btn in ipairs(buttons) do
+			if btn then
+				btn:SetPos(x, margin)
+				x = x + btn:GetWide() + S(2)
+			else
+				x = x + S(14)
+			end
+		end
 
-		if self:GetText() ~= text then self:SetText(text) end
+		return x
 	end
 
-	local tools2 = Row()
-	local snapBtn = Action(tools2, "#beatrun.buildmode.action.facesnap", "J", "secondary", function() buildmodeinputs[KEY_J]() end)
+	local stepW = math.max(TextWidth("22.5"), TextWidth(L("beatrun.buildmode.off")))
 
-	snapBtn.Think = function(self)
-		local text = string.upper(L("beatrun.buildmode.action.facesnap") .. ": " .. L(BuildModeFaceSnap and "beatrun.buildmode.on" or "beatrun.buildmode.off")) .. "  [J]"
+	Place(margin, {
+		Tool("move", "#beatrun.buildmode.action.move", "W", function() buildmodeinputs[KEY_W]() end, { active = function() return BuildModeTool == "move" end }),
+		Tool("rotate", "#beatrun.buildmode.action.rotate", "R", function() BuildModeTool = "rotate" end, { active = function() return BuildModeTool == "rotate" end }),
+		Tool("axes", "#beatrun.buildmode.hint.localaxes", "X", function() BuildModeLocalAxes = not BuildModeLocalAxes end, { active = function() return BuildModeLocalAxes end }),
+		false,
+		Tool("grid", "#beatrun.buildmode.action.grid", "N", function() buildmodeinputs[KEY_N]() end, { width = stepW, text = function() return StepText(BuildModeGridSize()) end }),
+		Tool("angle", "#beatrun.buildmode.action.anglestep", "M", function() buildmodeinputs[KEY_M]() end, { width = stepW, text = function() return StepText(BuildModeAngleStep()) end }),
+		Tool("snap", "#beatrun.buildmode.hint.facesnap", "J", function() buildmodeinputs[KEY_J]() end, { active = function() return BuildModeFaceSnap end }),
+		false,
+		Tool("undo", "#beatrun.buildmode.action.undo", "CTRL+Z", function()
+			net.Start("BuildMode_Undo")
+			net.SendToServer()
+		end),
+		Tool("redo", "#beatrun.buildmode.action.redo", "CTRL+Y", function()
+			net.Start("BuildMode_Redo")
+			net.SendToServer()
+		end),
+		false,
+		Tool("copy", "#beatrun.buildmode.action.copy", "CTRL+D", function() buildmodeinputs[KEY_D](true) end, { enabled = HasSelection }),
+		Tool("highlight", "#beatrun.buildmode.action.highlight", "T", function() buildmodeinputs[KEY_T]() end, { enabled = HasSelection }),
+		Tool("delete", "#beatrun.buildmode.action.delete", "DEL", function() buildmodeinputs[KEY_DELETE]() end, { enabled = HasSelection })
+	})
 
-		if self:GetText() ~= text then self:SetText(text) end
-	end
+	local play = Tool("play", "#beatrun.buildmode.action.play", "P", function() BuildModePlay() end)
+	play:SetPos((panel:GetWide() - size) / 2, margin)
 
-	Action(tools2, "#beatrun.buildmode.action.help", "H", "secondary", function() BuildModeToggleHelp() end)
-
-	local play = Row()
-	Action(play, "#beatrun.buildmode.action.play", "P", "secondary", function() BuildModePlay() end)
+	local right = {
+		Tool("left", "#beatrun.buildmode.action.list", "L", function() ToggleDock("left") end, { active = function() return layout.left end }),
+		Tool("bottom", "#beatrun.buildmode.palette", nil, function() ToggleDock("bottom") end, { active = function() return layout.bottom end }),
+		Tool("right", "#beatrun.buildmode.properties", nil, function() ToggleDock("right") end, { active = function() return layout.right end }),
+		false,
+		Tool("help", "#beatrun.buildmode.action.help", "H", function() BuildModeToggleHelp() end)
+	}
 
 	if not game.SinglePlayer() and LocalPlayer():IsSuperAdmin() then
-		Action(play, "#beatrun.buildmode.invite.title", "", "secondary", BuildModeOpenInvites):SetText(string.upper(L("beatrun.buildmode.invite.title")))
+		table.insert(right, Tool("builders", "#beatrun.buildmode.invite.title", nil, BuildModeOpenInvites))
 	end
 
-	local course = Row()
+	local save = UI.MakeButton(panel, L("beatrun.buildmode.action.save"), "primary", "BeatrunEditor")
+	save:SetTall(size)
+	save.DoClick = function() UI.OpenCourseSave() end
 
-	Action(course, "#beatrun.buildmode.action.save", "", "primary", function()
-		if BeatrunUI.OpenCourseSave then BeatrunUI.OpenCourseSave() end
-	end):SetText(string.upper(L("beatrun.buildmode.action.save")))
+	table.Add(right, { false, save, Tool("exit", "#beatrun.buildmode.action.exit", nil, function() RunConsoleCommand("Beatrun_BuildMode") end) })
 
-	Action(course, "#beatrun.buildmode.action.list", "L", "secondary", function() BuildModeToggleList() end)
-
-	local exit = Row()
-	Action(exit, "#beatrun.buildmode.action.exit", "", "secondary", function() RunConsoleCommand("Beatrun_BuildMode") end):SetText(string.upper(L("beatrun.buildmode.action.exit")))
-
-	panel:SetTall(S(12) * 2 + #rows * (S(32) + gap) - gap)
+	Place(panel:GetWide() - Place(0, right) - margin, right)
 
 	return panel
 end
@@ -1023,8 +1094,7 @@ local HINTS = {
 		{ "P", "#beatrun.buildmode.hint.play" },
 		{ "S", "#beatrun.buildmode.hint.spawn" },
 		{ "G", "#beatrun.buildmode.hint.checkpoint" },
-		{ "Q", "#beatrun.buildmode.hint.spawnmenu" },
-		{ "H", "#beatrun.buildmode.hint.help" }
+		{ "Q", "#beatrun.buildmode.hint.spawnmenu" }
 	}
 }
 
@@ -1047,48 +1117,43 @@ local function HintContext()
 	return "idle"
 end
 
-local function BuildHints()
+local function BuildStatusBar()
 	local panel = Root()
 	panel:SetMouseInputEnabled(false)
+	panel:SetSize(ScrW(), S(28))
 
-	local gap = S(16)
-	local pad = S(10)
+	panel.Paint = function(self, w, h)
+		local theme = CurrentTheme()
+		local pad, gap = S(12), S(18)
 
-	panel.Paint = function(self, w, h) PaintBox(self, w, h) end
+		PaintDock(self, w, h)
 
-	local function Fill(context)
-		panel:Clear()
-		panel.context = context
+		local x = pad + draw.SimpleText(StatusText(), "BeatrunEditor", pad, h / 2, theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER) + gap * 2
 
-		local maxW = ScrW() - S(60) - paletteWidth
-		local x, y = pad, pad
-		local rowH, width = 0, 0
+		surface.SetFont("BeatrunEditor")
 
-		for _, hint in ipairs(HINTS[context]) do
-			local item = UI.MakeKeyHint(panel, KeyText(hint[1]), hint[2])
+		-- What doesn't fit is in the list of all keys
+		local help = "H " .. L("beatrun.buildmode.hint.help")
+		local limit = w - pad - surface.GetTextSize(help) - gap
 
-			if x + item:GetWide() + pad > maxW and x > pad then
-				x = pad
-				y = y + rowH + S(8)
-			end
+		draw.SimpleText(help, "BeatrunEditor", w - pad, h / 2, theme.text.muted, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 
-			item:SetPos(x, y)
+		for _, hint in ipairs(HINTS[HintContext()]) do
+			local key, text = KeyText(hint[1]) .. " ", L(hint[2])
 
-			x = x + item:GetWide() + gap
-			rowH = math.max(rowH, item:GetTall())
-			width = math.max(width, x - gap + pad)
+			surface.SetFont("BeatrunEditor")
+
+			local keyW, textW = surface.GetTextSize(key), surface.GetTextSize(text)
+			if x + keyW + textW > limit then break end
+
+			draw.SimpleText(key, "BeatrunEditor", x, h / 2, theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			draw.SimpleText(text, "BeatrunEditor", x + keyW, h / 2, theme.text.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+			x = x + keyW + textW + gap
 		end
-
-		panel:SetSize(width, y + rowH + pad)
-		panel:SetPos(S(20), ScrH() - panel:GetTall() - S(20))
 	end
 
-	panel.Think = function(self)
-		local context = HintContext()
-		if context ~= self.context then Fill(context) end
-	end
-
-	Fill(HintContext())
+	return panel
 end
 
 local HELP = {
@@ -1157,6 +1222,7 @@ local HELP = {
 		title = "#beatrun.buildmode.help.other",
 		keys = {
 			{ "L", "#beatrun.buildmode.hint.list" },
+			{ "CTRL+SPACE", "#beatrun.buildmode.hint.hideui" },
 			{ "N", "#beatrun.buildmode.hint.grid" },
 			{ "M", "#beatrun.buildmode.hint.anglestep" },
 			{ "J", "#beatrun.buildmode.hint.facesnap" },
@@ -1181,19 +1247,19 @@ function BuildModeToggleHelp()
 	helpPanel = Root()
 	helpPanel:SetMouseInputEnabled(false)
 
-	local pad = S(20)
-	local columnW = S(380)
-	local rowH = draw.GetFontHeight("BeatrunUISmall") + S(12)
-	local titleH = draw.GetFontHeight("BeatrunUI") + S(10)
+	local pad = UI.S(20)
+	local columnW = UI.S(380)
+	local rowH = draw.GetFontHeight("BeatrunUISmall") + UI.S(12)
+	local titleH = draw.GetFontHeight("BeatrunUI") + UI.S(10)
 
 	local heights = {}
-	local x, y, column = pad, pad + draw.GetFontHeight("BeatrunUILarge") + S(16), 1
+	local x, y, column = pad, pad + draw.GetFontHeight("BeatrunUILarge") + UI.S(16), 1
 	local startY = y
 
 	for _, group in ipairs(HELP) do
-		local groupH = titleH + #group.keys * rowH + S(14)
+		local groupH = titleH + #group.keys * rowH + UI.S(14)
 
-		if y + groupH > S(640) and y > startY then
+		if y + groupH > UI.S(640) and y > startY then
 			column = column + 1
 			x = pad + (column - 1) * (columnW + pad)
 			y = startY
@@ -1211,7 +1277,7 @@ function BuildModeToggleHelp()
 			ky = ky + rowH
 		end
 
-		y = ky + S(14)
+		y = ky + UI.S(14)
 		heights[column] = math.max(heights[column] or 0, y)
 	end
 
@@ -1226,10 +1292,11 @@ function BuildModeToggleHelp()
 	helpPanel.Paint = function(self, pw, ph)
 		local theme = CurrentTheme()
 
-		PaintBox(self, pw, ph, true)
+		UI.PaintWindowBackground(self, pw, ph)
+		UI.PaintPanel(pw, ph, Color(0, 0, 0, 0), true)
 
 		draw.SimpleText("★ " .. string.upper(L("beatrun.buildmode.help.title")), "BeatrunUILarge", pad, pad, theme.text.primary)
-		draw.SimpleText(L("beatrun.buildmode.help.close"), "BeatrunUISmall", pw - pad, pad + S(6), theme.text.muted, TEXT_ALIGN_RIGHT)
+		draw.SimpleText(L("beatrun.buildmode.help.close"), "BeatrunUISmall", pw - pad, pad + UI.S(6), theme.text.muted, TEXT_ALIGN_RIGHT)
 	end
 end
 
@@ -1241,7 +1308,7 @@ local function RemovePanels()
 	table.Empty(panels)
 end
 
-local objectList = { open = false, query = "", version = "", objects = {} }
+local objectList = { query = "", version = "", objects = {}, collapsed = {} }
 local objectListHolder = {}
 local objectPanel, pendingObject
 
@@ -1251,9 +1318,21 @@ local function RequestObjects()
 	net.SendToServer()
 end
 
+local LIST_GROUPS = table.Add({ { key = "course", label = "#beatrun.buildmode.help.course" } }, CATEGORIES)
+
 local function ObjectRows()
 	local groups, items = {}, {}
 	local query = string.lower(objectList.query)
+
+	local function Add(key, name, object, order)
+		if query ~= "" and not string.find(string.lower(name), query, 1, true) then return end
+
+		groups[key] = groups[key] or {}
+
+		table.insert(groups[key], { object = object, name = name, order = order })
+	end
+
+	Add("course", L("beatrun.buildmode.spawn"), { spawn = true, index = -1 }, 0)
 
 	for _, object in ipairs(objectList.objects) do
 		local id = object.id
@@ -1267,31 +1346,29 @@ local function ObjectRows()
 			}
 		end
 
-		local name, category = items[id].name, items[id].category
-		if object.cpnum then name = L("beatrun.buildmode.checkpoint"):format(object.cpnum) end
-
-		if query == "" or string.find(string.lower(name), query, 1, true) then
-			groups[category] = groups[category] or {}
-
-			table.insert(groups[category], { object = object, name = name, cpnum = object.cpnum or 0 })
+		if object.cpnum then
+			Add("course", L("beatrun.buildmode.checkpoint"):format(object.cpnum), object, object.cpnum)
+		else
+			Add(items[id].category, items[id].name, object, 0)
 		end
 	end
 
 	local rows = {}
 
-	for _, category in ipairs(CATEGORIES) do
+	for _, category in ipairs(LIST_GROUPS) do
 		local group = groups[category.key]
 
 		if group then
 			table.sort(group, function(a, b)
-				if a.cpnum ~= b.cpnum then return a.cpnum < b.cpnum end
+				if a.order ~= b.order then return a.order < b.order end
 				if a.name ~= b.name then return a.name < b.name end
 
 				return a.object.index < b.object.index
 			end)
 
-			table.insert(rows, { header = string.upper(L(category.label)) .. " (" .. #group .. ")" })
-			table.Add(rows, group)
+			table.insert(rows, { header = L(category.label) .. " (" .. #group .. ")", key = category.key, items = group })
+
+			if query ~= "" or not objectList.collapsed[category.key] then table.Add(rows, group) end
 		end
 	end
 
@@ -1310,7 +1387,9 @@ net.Receive("BuildMode_ObjectList", function()
 end)
 
 local function SelectObject(object, focus)
-	local ent = Entity(object.index)
+	local campos, _, camang = BuildModeGetCamera()
+
+	local ent = object.spawn and playerstart or Entity(object.index)
 
 	if BuildModeIndex ~= 0 then SelectItem(0) end
 
@@ -1332,25 +1411,25 @@ local function SelectObject(object, focus)
 	if IsValid(ent) and not ent:IsDormant() then
 		BuildModeFocus()
 	else
-		local campos, _, camang = BuildModeGetCamera()
 		campos:Set(object.pos - camang:Forward() * 300)
 	end
 end
 
-local function BuildObjectList(x, y, height)
+local function BuildObjectList()
 	local panel = Root()
-	panel:SetPos(x, y)
-	panel:SetSize(S(320), height)
-	panel:DockPadding(S(12), S(12), S(12), S(12))
+	panel:SetWide(S(270))
+	panel:DockPadding(S(12), S(12), S(6), S(8))
 
-	panel.Paint = function(self, w, h) PaintBox(self, w, h) end
+	panel.Paint = function(self, w, h) PaintDock(self, w, h) end
+
+	DockTitle(panel, "#beatrun.buildmode.action.list")
 
 	local search = vgui.Create("DButton", panel)
 	search:SetText("")
-	search:SetTall(S(32))
+	search:SetTall(S(28))
 	search:SetCursor("beam")
 	search:Dock(TOP)
-	search:DockMargin(0, 0, 0, S(8))
+	search:DockMargin(0, 0, S(6), S(6))
 
 	search.Paint = function(self, w, h) PaintField(self, w, h, objectList.query, "#beatrun.buildmode.list.search") end
 
@@ -1367,7 +1446,7 @@ local function BuildObjectList(x, y, height)
 	local scroll = UI.MakeScroll(panel)
 	local rows = {}
 	local rowH = S(24)
-	local lastrow, lastclick
+	local lastrow, lastclick, lastselected
 
 	-- One panel for all rows: a course can have thousands of objects
 	local list = scroll:Add("DPanel")
@@ -1391,9 +1470,11 @@ local function BuildObjectList(x, y, height)
 			local top = (i - 1) * rowH
 
 			if row.header then
-				draw.SimpleText(row.header, "BeatrunUISmall", 0, top + rowH / 2, theme.text.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+				local collapsed = objectList.query == "" and objectList.collapsed[row.key]
+
+				draw.SimpleText((collapsed and "+ " or "- ") .. row.header, "BeatrunEditor", 0, top + rowH / 2, row == hovered and theme.text.primary or theme.text.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 			else
-				local ent = Entity(row.object.index)
+				local ent = row.object.spawn and playerstart or Entity(row.object.index)
 				local owner = IsValid(ent) and BuildModeTakenBy(ent)
 				local selected = IsValid(ent) and buildmode_selected[ent]
 
@@ -1402,16 +1483,23 @@ local function BuildObjectList(x, y, height)
 					surface.DrawRect(0, top, w, rowH)
 				end
 
-				draw.SimpleText(row.name, "BeatrunUISmall", S(8), top + rowH / 2, selected and theme.accent or theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+				draw.SimpleText(row.name, "BeatrunEditor", S(20), top + rowH / 2, selected and theme.accent or theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
-				if owner then draw.SimpleText(owner, "BeatrunUISmall", w - S(8), top + rowH / 2, theme.text.muted, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER) end
+				if owner then draw.SimpleText(owner, "BeatrunEditor", w - S(8), top + rowH / 2, theme.text.muted, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER) end
 			end
 		end
 	end
 
 	list.OnMousePressed = function(self, code)
 		local row = code == MOUSE_LEFT and HoveredRow()
-		if not row or row.header then return end
+		if not row then return end
+
+		if row.header then
+			objectList.collapsed[row.key] = not objectList.collapsed[row.key]
+			panel:Rebuild()
+
+			return
+		end
 
 		SelectObject(row.object, row == lastrow and SysTime() - lastclick < 0.3)
 
@@ -1424,7 +1512,45 @@ local function BuildObjectList(x, y, height)
 		list:SetTall(math.max(#rows, 1) * rowH)
 	end
 
+	-- Something selected in the scene
+	local function ScrollToSelected(index)
+		for _, row in ipairs(rows) do
+			if row.header and objectList.collapsed[row.key] then
+				for _, item in ipairs(row.items) do
+					if item.object.index == index then
+						objectList.collapsed[row.key] = nil
+						panel:Rebuild()
+
+						break
+					end
+				end
+			end
+		end
+
+		for i, row in ipairs(rows) do
+			if row.object and row.object.index == index then
+				local top = (i - 1) * rowH
+				local bar = scroll:GetVBar()
+
+				if top < bar:GetScroll() or top + rowH > bar:GetScroll() + scroll:GetTall() then
+					scroll:InvalidateLayout(true)
+					bar:SetScroll(top - scroll:GetTall() / 2)
+				end
+
+				return
+			end
+		end
+	end
+
 	panel.Think = function(self)
+		local selected = next(buildmode_selected)
+
+		if selected ~= lastselected then
+			lastselected = selected
+
+			if IsValid(selected) then ScrollToSelected(selected:EntIndex()) end
+		end
+
 		if (self.nextrequest or 0) < CurTime() then
 			self.nextrequest = CurTime() + 1
 
@@ -1445,23 +1571,37 @@ local function BuildObjectList(x, y, height)
 	objectPanel = panel
 
 	panel:Rebuild()
-end
 
-local function CreateObjectList()
-	local height = math.min(S(640), ScrH() - S(200))
-
-	BuildObjectList(ScrW() - S(20) - paletteWidth - S(12) - S(320), S(20), height)
+	return panel
 end
 
 function BuildModeToggleList()
-	objectList.open = not objectList.open
-	pendingObject = nil
+	ToggleDock("left")
+end
 
-	if objectList.open then
-		CreateObjectList()
-	elseif IsValid(objectPanel) then
-		objectPanel:Remove()
-	end
+function BuildModeToggleUI()
+	layout.hidden = not layout.hidden
+
+	ApplyLayout()
+end
+
+ApplyLayout = function()
+	local top, bottom = docks.toolbar:GetTall(), ScrH() - docks.status:GetTall()
+
+	docks.status:SetPos(0, bottom)
+
+	if layout.bottom then bottom = bottom - docks.bottom:GetTall() end
+
+	docks.bottom:SetPos(0, bottom)
+	docks.left:SetPos(0, top)
+	docks.left:SetTall(bottom - top)
+	docks.right:SetPos(ScrW() - docks.right:GetWide(), top)
+	docks.right:SetTall(bottom - top)
+
+	docks.toolbar:SetVisible(not layout.hidden)
+	docks.status:SetVisible(not layout.hidden)
+
+	for _, name in ipairs({ "left", "bottom", "right" }) do docks[name]:SetVisible(layout[name] and not layout.hidden) end
 end
 
 local function CreatePanels()
@@ -1469,22 +1609,16 @@ local function CreatePanels()
 
 	if #catalogue == 0 then BuildCatalogue() end
 
-	local width = S(66) * 7 + S(6) * 6 + S(12) + S(16)
+	docks = {
+		toolbar = BuildToolbar(),
+		status = BuildStatusBar(),
+		left = BuildObjectList(),
+		bottom = BuildPalette(),
+		right = BuildInspector()
+	}
 
-	paletteWidth = width
-
-	local actions = BuildActions(0, 0, width)
-	local paletteH = math.min(S(640), ScrH() - S(40) - actions:GetTall() - S(12))
-
-	actions:SetPos(ScrW() - S(20) - width, S(20) + paletteH + S(12))
-
-	local status = BuildStatus()
-
-	BuildProperties(S(20), S(20) + status:GetTall() + S(12))
-	BuildPalette(width, paletteH)
-	BuildHints()
-
-	if objectList.open then CreateObjectList() end
+	ApplyLayout()
+	BuildTooltip()
 end
 
 hook.Add("InitPostEntity", "BuildModeCatalogue", function()
@@ -1493,14 +1627,16 @@ end)
 
 hook.Add("BuildModeState", "BMPanel", function(state)
 	if state then
+		layout.hidden = false
+
 		CreatePanels()
 	else
 		RemovePanels()
-
-		paletteState.hovered = nil
 	end
 end)
 
 hook.Add("OnScreenSizeChanged", "BuildModeHUD_Resize", function()
+	CreateEditorFont()
+
 	if BuildMode then CreatePanels() end
 end)

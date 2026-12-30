@@ -11,6 +11,7 @@
 		".glualint.json",
 		".gluarc.json",
 		"README*.md",
-		"LICENSE"
+		"LICENSE",
+		"materials/vgui/editor/icons/LICENSE.txt"
 	]
 }

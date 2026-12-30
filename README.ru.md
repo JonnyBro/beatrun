@@ -160,6 +160,10 @@ Beatrun - это **небезызвестный паркур режим для G
 - [\[aka\]bomb's FOV Remap](https://steamcommunity.com/sharedfiles/filedetails/?id=2831115438) - Фикс CalcView (камеры под землёй).
 - scubamaster96 - Задники.
 
+### Иконки
+
+- [pixelarticons](https://github.com/halfmage/pixelarticons) - панель инструментов в режиме строительства.
+
 ### Шрифты
 
 > [!NOTE]
