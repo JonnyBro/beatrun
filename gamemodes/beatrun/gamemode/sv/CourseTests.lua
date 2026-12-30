@@ -18,7 +18,75 @@ local function Dropped(course)
 	return valid and valid.dropped
 end
 
+local function Speed(value)
+	local course = Course()
+	course[7] = value
+
+	return Validate(course).speed
+end
+
+local function Spawnables(...)
+	local course = Course()
+	course[8] = { ... }
+
+	return Validate(course)
+end
+
+-- Written by hand and not by TableToJSON, so a change of the format can't fix both sides at once.
+-- Old courses have no last two fields and keep their checkpoints in the entities too
+local OLD_COURSE = [=[[
+	[{"model":1,"pos":"[1 2 3]","ang":"{0 90 0}"},{"model":"models/hunter/blocks/cube1x1x1.mdl","pos":"[4 5 6]","ang":"{0 0 0}","hr":true}],
+	["[10 0 0]","[20 0 0]"],
+	"[7 8 9]", 45, "Old course",
+	[
+		{"ent":"tt_cp","pos":"[10 0 0]","ang":"{0 0 0}"},
+		{"ent":"br_zipline","pos":"[0 0 0]","ang":"{0 0 0}","StartPos":"[1 0 0]","EndPos":"[2 0 0]"},
+		{"ent":"br_balance","pos":"[0 0 0]","ang":"{0 0 0}","BalanceLength":100}
+	]
+]]=]
+
 local tests = {
+	{ "old course reads the same", function()
+		local course = Beatrun_CheckCourseData(OLD_COURSE)
+		local first, second = course.props[1], course.props[2]
+		local zipline, balance = course.entities[2], course.entities[3]
+
+		return course.dropped == 0 and course.name == "Old course" and course.pos == Vector(7, 8, 9) and course.ang == 45 and course.speed == 325
+			and #course.props == 2 and first.model == buildmode_props[1] and first.pos == pos and first.ang == ang and first.hr == false
+			and second.model == "models/hunter/blocks/cube1x1x1.mdl" and second.hr == true
+			and #course.cps == 2 and course.cps[1] == Vector(10, 0, 0) and course.cps[2] == Vector(20, 0, 0)
+			and #course.entities == 3 and zipline.StartPos == Vector(1, 0, 0) and zipline.EndPos == Vector(2, 0, 0) and zipline.TwoWay == false
+			and balance.BalanceLength == 100 and #course.spawnables == 0
+	end },
+	{ "speed limit", function()
+		return Speed(nil) == 325 and Speed(0) == 0 and Speed(-5) == 0 and Speed(100) == 325 and Speed(400.7) == 400 and Speed(5000) == 1000 and Speed(0 / 0) == 325
+	end },
+	{ "vehicle", function()
+		local id = "vehicle:" .. next(list.Get("Vehicles"))
+		local course = Spawnables({ id = id, pos = pos, ang = ang, weapon = "bad weapon;", noai = 1 })
+		local vehicle = course.spawnables[1]
+
+		return course.dropped == 0 and vehicle.id == id and vehicle.weapon == nil and vehicle.noai == false
+	end },
+	{ "unknown NPC", function() return Spawnables({ id = "npc:beatrun_no_such_npc", pos = pos, ang = ang }).dropped == 1 end },
+	{ "zipline without an end", function() return Dropped(Course(nil, nil, { { ent = "br_zipline", pos = pos, ang = ang, StartPos = pos } })) == 1 end },
+	{ "prop outside of the world", function() return Dropped(Course({ { model = 1, pos = Vector(1e6, 0, 0), ang = ang } })) == 1 end },
+	{ "no start position", function() return Validate({ {}, {} }) == nil end },
+	{ "long name", function()
+		local course = Course()
+		course[5] = string.rep("a", 200)
+
+		return #Validate(course).name == 128
+	end },
+	{ "too many elements", function()
+		local props = {}
+		for i = 1, 4000 do props[i] = { model = 1, pos = pos, ang = ang } end
+
+		local entities = {}
+		for i = 1, 97 do entities[i] = Ladder(50) end
+
+		return Validate(Course(props, nil, entities)) == nil
+	end },
 	{ "saved course survives parsing", function()
 		local json = util.TableToJSON(Course({ { model = 1, pos = pos, ang = ang } }, { pos }, { Ladder(50) }))
 		local course = Beatrun_CheckCourseData(util.Compress(json))
@@ -48,6 +116,31 @@ local tests = {
 	{ "not a course", function() return Beatrun_CheckCourseData("garbage") == nil end }
 }
 
+local function CheckFiles()
+	local count, rejected = 0, 0
+	local _, maps = file.Find("beatrun/courses/*", "DATA")
+
+	for _, map in ipairs(maps or {}) do
+		local dir = "beatrun/courses/" .. map .. "/"
+
+		for _, filename in ipairs(file.Find(dir .. "*.txt", "DATA")) do
+			local course, err = Beatrun_CheckCourseData(file.Read(dir .. filename, "DATA"))
+
+			count = count + 1
+
+			if not course then
+				rejected = rejected + 1
+
+				print("[BR] Rejected: " .. dir .. filename .. " - " .. err)
+			elseif course.dropped > 0 then
+				print(string.format("[BR] %s%s: %d elements dropped, their addons may be missing", dir, filename, course.dropped))
+			end
+		end
+	end
+
+	print(string.format("[BR] Course files: %d checked, %d rejected", count, rejected))
+end
+
 concommand.Add("beatrun_testcourses", function(ply)
 	if IsValid(ply) and not ply:IsSuperAdmin() then return end
 
@@ -64,4 +157,6 @@ concommand.Add("beatrun_testcourses", function(ply)
 	end
 
 	print(string.format("[BR] Course tests: %d passed, %d failed", #tests - failed, failed))
+
+	CheckFiles()
 end)
