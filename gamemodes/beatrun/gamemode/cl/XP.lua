@@ -109,6 +109,9 @@ if isSingleOrP2p then
 			ply:SetLevel(1)
 			ply:SetXP(0)
 		end
+
+		-- Started here, or it could save before the XP is loaded
+		timer.Create("Beatrun_SaveXP", 120, 0, Beatrun_SaveXP)
 	end
 
 	hook.Add("ShutDown", "Beatrun_SaveXP", Beatrun_SaveXP)
