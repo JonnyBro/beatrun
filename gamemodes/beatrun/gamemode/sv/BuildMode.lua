@@ -27,6 +27,7 @@ util.AddNetworkString("BuildMode_Placed")
 util.AddNetworkString("BuildMode_Invite")
 util.AddNetworkString("BuildMode_Autosave")
 util.AddNetworkString("BuildMode_EditCourse")
+util.AddNetworkString("BuildMode_ObjectList")
 util.AddNetworkString("BuildMode_CourseWarnings")
 
 function Course_Sync(ply)
@@ -268,6 +269,16 @@ hook.Add("PlayerDisconnected", "BuildModePartners", function(ply)
 	if ply.BuildMode then LeaveBuilders(ply) end
 end)
 
+local function PlacedEntities()
+	local placed = {}
+
+	for _, ent in ipairs(ents.GetAll()) do
+		if IsBuildEntity(ent) and not ent:CreatedByMap() and not ent:GetNW2Bool("BRProtected") then table.insert(placed, ent) end
+	end
+
+	return placed
+end
+
 local function JoinBuilders(ply)
 	local others = OtherBuilders(ply)
 
@@ -278,14 +289,8 @@ local function JoinBuilders(ply)
 	for _, other in ipairs(others) do SendSelection(other, ply) end
 
 	-- The client skips entities that existed before it joined, some of them are map props
-	local placed = {}
-
-	for _, ent in ipairs(ents.GetAll()) do
-		if IsBuildEntity(ent) and not ent:CreatedByMap() and not ent:GetNW2Bool("BRProtected") then table.insert(placed, ent) end
-	end
-
 	net.Start("BuildMode_Placed")
-		WriteIndexes(placed)
+		WriteIndexes(PlacedEntities())
 	net.Send(ply)
 end
 
@@ -1264,6 +1269,29 @@ local function CourseWarnings(save, ply)
 
 	return warnings
 end
+
+-- The client asks with the version it has and gets an answer only if something changed
+net.Receive("BuildMode_ObjectList", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local version = editseq .. " " .. Course_ID
+	if net.ReadString() == version then return end
+
+	local objects = {}
+
+	for _, ent in ipairs(PlacedEntities()) do
+		local class = ent:GetClass()
+
+		table.insert(objects, {
+			index = ent:EntIndex(),
+			id = BuildModeEntitySpawnable(ent) or class == "prop_physics" and string.lower(ent:GetModel()) or class,
+			pos = ent:GetPos(),
+			cpnum = class == "tt_cp" and ent:GetCPNum() or nil
+		})
+	end
+
+	Beatrun_SendCourseChunks("BuildMode_ObjectList", util.Compress(util.TableToJSON({ version = version, objects = objects })), ply)
+end)
 
 net.Receive("BuildMode_SaveCourse", function(len, ply)
 	if not CanBuild(ply) then

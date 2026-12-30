@@ -860,6 +860,9 @@ buildmodeinputs = {
 
 		surface.PlaySound("buttonrollover.ogg")
 	end,
+	[KEY_L] = function()
+		BuildModeToggleList()
+	end,
 	[KEY_Z] = function()
 		if not input.IsKeyDown(KEY_LCONTROL) and not input.IsKeyDown(KEY_RCONTROL) then return end
 

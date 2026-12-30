@@ -955,6 +955,8 @@ local function BuildActions(x, y, width)
 		if BeatrunUI.OpenCourseSave then BeatrunUI.OpenCourseSave() end
 	end):SetText(string.upper(L("beatrun.buildmode.action.save")))
 
+	Action(course, "#beatrun.buildmode.action.list", "L", "secondary", function() BuildModeToggleList() end)
+
 	local exit = Row()
 	Action(exit, "#beatrun.buildmode.action.exit", "", "secondary", function() RunConsoleCommand("Beatrun_BuildMode") end):SetText(string.upper(L("beatrun.buildmode.action.exit")))
 
@@ -1154,6 +1156,7 @@ local HELP = {
 	{
 		title = "#beatrun.buildmode.help.other",
 		keys = {
+			{ "L", "#beatrun.buildmode.hint.list" },
 			{ "N", "#beatrun.buildmode.hint.grid" },
 			{ "M", "#beatrun.buildmode.hint.anglestep" },
 			{ "J", "#beatrun.buildmode.hint.facesnap" },
@@ -1238,6 +1241,229 @@ local function RemovePanels()
 	table.Empty(panels)
 end
 
+local objectList = { open = false, query = "", version = "", objects = {} }
+local objectListHolder = {}
+local objectPanel, pendingObject
+
+local function RequestObjects()
+	net.Start("BuildMode_ObjectList")
+		net.WriteString(objectList.version)
+	net.SendToServer()
+end
+
+local function ObjectRows()
+	local groups, items = {}, {}
+	local query = string.lower(objectList.query)
+
+	for _, object in ipairs(objectList.objects) do
+		local id = object.id
+
+		if not items[id] then
+			local item = ItemById(buildmode_props_index[id] or id)
+
+			items[id] = {
+				name = item and item.name or string.StripExtension(string.GetFileFromFilename(id)),
+				category = item and item.category or "custom"
+			}
+		end
+
+		local name, category = items[id].name, items[id].category
+		if object.cpnum then name = L("beatrun.buildmode.checkpoint"):format(object.cpnum) end
+
+		if query == "" or string.find(string.lower(name), query, 1, true) then
+			groups[category] = groups[category] or {}
+
+			table.insert(groups[category], { object = object, name = name, cpnum = object.cpnum or 0 })
+		end
+	end
+
+	local rows = {}
+
+	for _, category in ipairs(CATEGORIES) do
+		local group = groups[category.key]
+
+		if group then
+			table.sort(group, function(a, b)
+				if a.cpnum ~= b.cpnum then return a.cpnum < b.cpnum end
+				if a.name ~= b.name then return a.name < b.name end
+
+				return a.object.index < b.object.index
+			end)
+
+			table.insert(rows, { header = string.upper(L(category.label)) .. " (" .. #group .. ")" })
+			table.Add(rows, group)
+		end
+	end
+
+	return rows
+end
+
+net.Receive("BuildMode_ObjectList", function()
+	local data = Beatrun_ReadCourseChunk(objectListHolder)
+	local received = data and util.JSONToTable(util.Decompress(data), true)
+	if not received then return end
+
+	objectList.version = received.version
+	objectList.objects = received.objects
+
+	if IsValid(objectPanel) then objectPanel:Rebuild() end
+end)
+
+local function SelectObject(object, focus)
+	local ent = Entity(object.index)
+
+	if BuildModeIndex ~= 0 then SelectItem(0) end
+
+	-- A far entity isn't on the client until the camera gets there
+	if not IsValid(ent) then
+		pendingObject = object
+		focus = true
+	else
+		local owner = BuildModeTakenBy(ent)
+		if owner then return BuildModeNotifyTaken(owner) end
+
+		if not input.IsKeyDown(KEY_LSHIFT) then table.Empty(buildmode_selected) end
+
+		buildmode_selected[ent] = true
+	end
+
+	if not focus then return end
+
+	if IsValid(ent) and not ent:IsDormant() then
+		BuildModeFocus()
+	else
+		local campos, _, camang = BuildModeGetCamera()
+		campos:Set(object.pos - camang:Forward() * 300)
+	end
+end
+
+local function BuildObjectList(x, y, height)
+	local panel = Root()
+	panel:SetPos(x, y)
+	panel:SetSize(S(320), height)
+	panel:DockPadding(S(12), S(12), S(12), S(12))
+
+	panel.Paint = function(self, w, h) PaintBox(self, w, h) end
+
+	local search = vgui.Create("DButton", panel)
+	search:SetText("")
+	search:SetTall(S(32))
+	search:SetCursor("beam")
+	search:Dock(TOP)
+	search:DockMargin(0, 0, 0, S(8))
+
+	search.Paint = function(self, w, h) PaintField(self, w, h, objectList.query, "#beatrun.buildmode.list.search") end
+
+	search.DoClick = function(self)
+		OpenFieldEditor(self, "#beatrun.buildmode.list.search", objectList.query, function(value)
+			objectList.query = value
+
+			timer.Create("Beatrun_BuildModeListSearch", 0.15, 1, function()
+				if IsValid(panel) then panel:Rebuild() end
+			end)
+		end)
+	end
+
+	local scroll = UI.MakeScroll(panel)
+	local rows = {}
+	local rowH = S(24)
+	local lastrow, lastclick
+
+	-- One panel for all rows: a course can have thousands of objects
+	local list = scroll:Add("DPanel")
+	list:Dock(TOP)
+
+	local function HoveredRow()
+		if not list:IsHovered() then return end
+
+		local _, cy = list:CursorPos()
+
+		return rows[math.floor(cy / rowH) + 1]
+	end
+
+	list.Paint = function(self, w)
+		local theme = CurrentTheme()
+		local hovered = HoveredRow()
+		local first = math.floor(scroll:GetVBar():GetScroll() / rowH) + 1
+
+		for i = first, math.min(first + math.ceil(scroll:GetTall() / rowH), #rows) do
+			local row = rows[i]
+			local top = (i - 1) * rowH
+
+			if row.header then
+				draw.SimpleText(row.header, "BeatrunUISmall", 0, top + rowH / 2, theme.text.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			else
+				local ent = Entity(row.object.index)
+				local owner = IsValid(ent) and BuildModeTakenBy(ent)
+				local selected = IsValid(ent) and buildmode_selected[ent]
+
+				if selected or row == hovered then
+					surface.SetDrawColor(theme.panels.secondary)
+					surface.DrawRect(0, top, w, rowH)
+				end
+
+				draw.SimpleText(row.name, "BeatrunUISmall", S(8), top + rowH / 2, selected and theme.accent or theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+				if owner then draw.SimpleText(owner, "BeatrunUISmall", w - S(8), top + rowH / 2, theme.text.muted, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER) end
+			end
+		end
+	end
+
+	list.OnMousePressed = function(self, code)
+		local row = code == MOUSE_LEFT and HoveredRow()
+		if not row or row.header then return end
+
+		SelectObject(row.object, row == lastrow and SysTime() - lastclick < 0.3)
+
+		lastrow, lastclick = row, SysTime()
+	end
+
+	panel.Rebuild = function()
+		rows = ObjectRows()
+
+		list:SetTall(math.max(#rows, 1) * rowH)
+	end
+
+	panel.Think = function(self)
+		if (self.nextrequest or 0) < CurTime() then
+			self.nextrequest = CurTime() + 1
+
+			RequestObjects()
+		end
+
+		local ent = pendingObject and Entity(pendingObject.index)
+
+		if IsValid(ent) then
+			local object = pendingObject
+			pendingObject = nil
+
+			SelectObject(object)
+		end
+	end
+
+	objectList.version = ""
+	objectPanel = panel
+
+	panel:Rebuild()
+end
+
+local function CreateObjectList()
+	local height = math.min(S(640), ScrH() - S(200))
+
+	BuildObjectList(ScrW() - S(20) - paletteWidth - S(12) - S(320), S(20), height)
+end
+
+function BuildModeToggleList()
+	objectList.open = not objectList.open
+	pendingObject = nil
+
+	if objectList.open then
+		CreateObjectList()
+	elseif IsValid(objectPanel) then
+		objectPanel:Remove()
+	end
+end
+
 local function CreatePanels()
 	RemovePanels()
 
@@ -1257,6 +1483,8 @@ local function CreatePanels()
 	BuildProperties(S(20), S(20) + status:GetTall() + S(12))
 	BuildPalette(width, paletteH)
 	BuildHints()
+
+	if objectList.open then CreateObjectList() end
 end
 
 hook.Add("InitPostEntity", "BuildModeCatalogue", function()
