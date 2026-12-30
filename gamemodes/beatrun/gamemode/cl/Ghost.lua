@@ -15,6 +15,7 @@ local playerGhost
 
 local Record_tickcount = 0
 local Record_lastTick = 0
+local Record_maxTicks = math.ceil(1800 / engine.TickInterval()) -- 30 minutes
 
 local Ghost_tickcount = 0
 local Ghost_lastTick = 0
@@ -31,6 +32,8 @@ cvars.AddChangeCallback("Beatrun_CourseGhost", function(convar_name, value_old, 
 end)
 
 local function GhostRecording()
+	if Record_tickcount >= Record_maxTicks then return end
+
 	local ply = LocalPlayer()
 	if engine.TickCount() > Record_lastTick then
 		Record_tickcount = Record_tickcount + 1
