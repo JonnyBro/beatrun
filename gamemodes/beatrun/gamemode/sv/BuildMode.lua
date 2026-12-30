@@ -431,7 +431,8 @@ local function EntityPose(ent)
 		ent = ent,
 		pos = ent:GetPos(),
 		ang = ent:GetAngles(),
-		endpos = ent.GetEndPos and ent:GetEndPos() or nil
+		-- A laser has only the end, and finds it by itself
+		endpos = ent.GetStartPos and ent:GetEndPos() or nil
 	}
 end
 

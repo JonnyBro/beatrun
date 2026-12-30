@@ -514,7 +514,7 @@ local function PropertyRows(ent)
 	local function Number(label, fields) table.insert(rows, { label = label, fields = fields }) end
 	local function Toggle(label, get, click) table.insert(rows, { label = label, get = get, click = click }) end
 
-	Number(ent.GetEndPos and "start" or "position", {
+	Number(ent.GetStartPos and "start" or "position", {
 		{ "x", AXIS_X, function() return ShownPos(ent).x end },
 		{ "y", AXIS_Y, function() return ShownPos(ent).y end },
 		{ "z", AXIS_Z, function() return ShownPos(ent).z end }
@@ -522,7 +522,7 @@ local function PropertyRows(ent)
 
 	local yaw = { "yaw", AXIS_Z, function() return ShownAng(ent).y end }
 
-	if ent.GetEndPos then
+	if ent.GetStartPos then
 		Number("end", {
 			{ "endx", AXIS_X, function() return ent:GetEndPos().x end },
 			{ "endy", AXIS_Y, function() return ent:GetEndPos().y end },
@@ -645,7 +645,7 @@ local function PreviewProperty(ent, name, value)
 	if not IsValid(ent) then return end
 
 	local pos, ang = ent:GetPos(), ent:GetAngles()
-	local endpos = ent.GetEndPos and ent:GetEndPos()
+	local endpos = ent.GetStartPos and ent:GetEndPos()
 
 	if ANGLE_FIELDS[name] then
 		ang[ANGLE_FIELDS[name]] = value

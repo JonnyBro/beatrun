@@ -63,6 +63,7 @@ local function PickEntity(silent)
 
 			local mins, maxs = ent:GetCollisionBounds()
 			if class == "tt_cp" then mins, maxs = cpmins, cpmaxs end
+			if class == "br_laser" then mins, maxs = vector_origin, vector_origin end
 
 			local _, _, fraction = util.IntersectRayWithOBB(campos, dir, ent:GetPos(), ent:GetAngles(), mins - pickpad, maxs + pickpad)
 
@@ -1350,7 +1351,7 @@ function BuildModeSelect()
 
 				offset = offset + BuildModeRotatedCenter(bmins, bmaxs, k.dragorigang) - BuildModeRotatedCenter(bmins, bmaxs, newang)
 
-				BuildModePreview(k, offset, newang, k.GetEndPos and k:GetEndPos() + offset - k.dragorigpos)
+				BuildModePreview(k, offset, newang, k.GetStartPos and k:GetEndPos() + offset - k.dragorigpos)
 			end
 
 			local mins, maxs = k:GetRenderBounds()

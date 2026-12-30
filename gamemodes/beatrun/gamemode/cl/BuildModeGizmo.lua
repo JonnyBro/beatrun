@@ -15,8 +15,8 @@ local PART_ALL, PART_START, PART_END = 0, 1, 2
 local hovered, active = nil, nil
 
 local function EntityCenter(ent)
-	-- A checkpoint is 10000 units tall
-	if ent:GetClass() == "tt_cp" or ent:IsNPC() or ent == playerstart then return ent:GetPos() end
+	-- A checkpoint is 10000 units tall, and the box of a laser includes its beam
+	if ent:GetClass() == "tt_cp" or ent:GetClass() == "br_laser" or ent:IsNPC() or ent == playerstart then return ent:GetPos() end
 
 	return ent:LocalToWorld(ent:OBBCenter())
 end
@@ -43,7 +43,7 @@ local function GizmoPlaces()
 
 	local places = { { part = PART_ALL, pivot = pivot } }
 
-	if BuildModeTool == "move" and first.GetEndPos and table.Count(buildmode_selected) == 1 then
+	if BuildModeTool == "move" and first.GetStartPos and table.Count(buildmode_selected) == 1 then
 		table.insert(places, { part = PART_START, pivot = first:GetPos() })
 		table.insert(places, { part = PART_END, pivot = first:GetEndPos() })
 	end
@@ -339,7 +339,7 @@ local function FloorDistance(ent)
 
 	if ent:GetClass() == "prop_physics" then
 		mins, maxs = BuildModeWorldBox(pos, ent:GetAngles(), ent:GetRenderBounds())
-	elseif ent:GetClass() ~= "tt_cp" and not ent:IsNPC() and ent ~= playerstart then
+	elseif ent:GetClass() ~= "tt_cp" and ent:GetClass() ~= "br_laser" and not ent:IsNPC() and ent ~= playerstart then
 		mins, maxs = ent:GetRotatedAABB(ent:OBBMins(), ent:OBBMaxs())
 		mins, maxs = mins + pos, maxs + pos
 	end
@@ -377,7 +377,7 @@ function BuildModeDropToFloor()
 		if IsValid(ent) then
 			ents[ent] = { pos = ent:GetPos(), ang = ent:GetAngles() }
 
-			local floor = not ent.GetEndPos and FloorDistance(ent)
+			local floor = not ent.GetStartPos and FloorDistance(ent)
 			if floor then distance = math.min(distance or floor, floor) end
 		end
 	end
@@ -455,7 +455,7 @@ function BuildModeGizmo(depth, skybox, skybox3d)
 			else
 				local pos, ang = BuildModeTransform(pose.pos, pose.ang, active.pivot, RotationAxis(), active.deg, active.delta)
 
-				local endpos = ent.GetEndPos and ent:GetEndPos()
+				local endpos = ent.GetStartPos and ent:GetEndPos()
 
 				if active.part == PART_END then pos = pose.pos end
 

@@ -42,14 +42,22 @@ function BuildModeStopPreview(ent)
 	SetHidden(ent, BuildMode and BuildModeHidden[ent] or false)
 end
 
+local function LaserEnd(pos, ang, laser)
+	local filter = player.GetAll()
+	filter[#filter + 1] = laser
+
+	return util.QuickTrace(pos, ang:Up() * 100000, filter).HitPos
+end
+
 -- Course entities draw themselves at GetPos and GetEndPos, so they are moved only while drawing
 local function DrawCourseEntity(ent, preview)
 	local pos, ang = ent:GetPos(), ent:GetAngles()
-	local endpos = preview.endpos and ent:GetEndPos()
+	local shownend = ent:GetClass() == "br_laser" and LaserEnd(preview.pos, preview.ang, ent) or preview.endpos
+	local endpos = shownend and ent:GetEndPos()
 
 	ent:SetPos(preview.pos)
 	ent:SetAngles(preview.ang)
-	if endpos then ent:SetEndPos(preview.endpos) end
+	if endpos then ent:SetEndPos(shownend) end
 
 	ent:SetupBones()
 	ent:Draw()
@@ -153,7 +161,7 @@ function BuildModeDrawPlaced(class, pos, ang, start)
 		ang = Angle(0, ang.y, 0)
 		dummy.length = start and pos:Distance(origin) or 125
 	elseif class == "br_laser" then
-		dummy.endpos = util.QuickTrace(origin, ang:Up() * 100000, player.GetAll()).HitPos
+		dummy.endpos = LaserEnd(origin, ang)
 	else
 		dummy.endpos = pos
 	end
