@@ -165,6 +165,10 @@ local function BeatrunHUD()
 
 	local coursename = nil
 	local customname = hook.Run("BeatrunHUDCourse")
+	local practice = Beatrun_GetPractice(ply)
+
+	if practice > 0 and Course_Name ~= "" then customname = customname or language.GetPhrase("beatrun.hud.practice"):format(practice) end
+
 	coursename = customname and customname or Course_Name ~= "" and language.GetPhrase("beatrun.hud.course"):format(Course_Name) or "#beatrun.hud.freeplay"
 
 	local nicktext = nil

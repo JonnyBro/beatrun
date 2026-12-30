@@ -1,7 +1,5 @@
 BeatrunIK = BeatrunIK or {}
 
--- NOTE: Left the comments because big scary math
-
 -- Middle joint position for a two-bone chain root -> mid -> end when the end has to reach a new target.
 -- Keeps the joint in its current bend plane, falls back to bending towards px/py/pz when the chain is straight
 function BeatrunIK.SolveTwoBone(rx, ry, rz, mx, my, mz, ex, ey, ez, tx, ty, tz, px, py, pz)

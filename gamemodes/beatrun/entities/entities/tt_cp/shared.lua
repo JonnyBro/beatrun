@@ -67,11 +67,22 @@ function ENT:Reached(ply)
 
 		ply:SaveParkourState()
 
+		if not ply.BuildModePlaying then
+			ply.CPHistory = ply.CPHistory or {}
+			ply.CPHistory[self:GetCPNum()] = {
+				pos = ply.CPSavePos,
+				ang = ply.CPSaveAng,
+				vel = ply.CPSaveVel,
+				vehicle = ply.CPSaveVehicle,
+				parkour = ply.ParkourSave
+			}
+		end
+
 		net.Start("Checkpoint_Hit")
 			net.WriteUInt(ply:GetNW2Int("CPNum", 1), 10)
 		net.Send(ply)
 
-		if game.IsDedicated() and not ply.BuildModePlaying then ply:AddXP(5) end
+		if game.IsDedicated() and not ply.BuildModePlaying and Beatrun_GetPractice(ply) == 0 then ply:AddXP(5) end
 	end
 
 	ply:ScreenFade(SCREENFADE.IN, screencolor, 0.25, 0)

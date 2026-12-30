@@ -63,6 +63,8 @@ function Course_Stop(len, ply)
 
 		plr.BuildModeUndo = nil
 		plr.BuildModeRedo = nil
+
+		Beatrun_StopPractice(plr)
 	end
 
 	game.CleanUpMap()
@@ -955,6 +957,11 @@ function BuildMode_Toggle(ply, play, edit)
 	if ply.BuildMode then
 		if ply:InVehicle() then ply:ExitVehicle() end
 
+		-- Otherwise the rest of the course counts as a full run after leaving
+		if Beatrun_GetPractice(ply) > 0 then ply:SetNW2Int("CPNum", -1) end
+
+		Beatrun_StopPractice(ply)
+
 		ply:ResetParkourState()
 		ply:SetLocalVelocity(vector_origin)
 		ply:SetMoveType(MOVETYPE_NOCLIP)
@@ -1448,6 +1455,8 @@ function Beatrun_ReadCourse(data, id)
 	for _, v in pairs(player.GetAll()) do
 		v.BuildModeUndo = nil
 		v.BuildModeRedo = nil
+
+		Beatrun_StopPractice(v)
 
 		v:SetNW2Float("PBTime", 0)
 		v:SetNW2Int("CPNum", 1)

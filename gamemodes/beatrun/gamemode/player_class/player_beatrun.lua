@@ -246,9 +246,10 @@ function PLAYER:Spawn()
 	ply:SetWeaponColor(col)
 
 	local CPSave = false
+	local practicing = Beatrun_LoadPractice(ply)
 
-	if (Course_Name ~= "" or ply.BuildModePlaying) and Course_StartPos ~= vector_origin then
-		if ply:GetInfoNum("Beatrun_CPSave", 0) >= 1 and ply:GetNW2Float("CPNum", 1) > 1 and ply.CPSavePos and ply.LastSpawnTime + 0.6 < CurTime() then
+	if practicing or (Course_Name ~= "" or ply.BuildModePlaying) and Course_StartPos ~= vector_origin then
+		if practicing or ply:GetInfoNum("Beatrun_CPSave", 0) >= 1 and ply:GetNW2Float("CPNum", 1) > 1 and ply.CPSavePos and ply.LastSpawnTime + 0.6 < CurTime() then
 			ply:SetPos(ply.CPSavePos)
 			ply:SetEyeAngles(ply.CPSaveAng)
 			ply:SetLocalVelocity(ply.CPSaveVel)
@@ -282,12 +283,25 @@ function PLAYER:Spawn()
 		ply:SetNW2Float("CPNum", 1)
 	end
 
+	if practicing then
+		ply:SetNW2Int("CPNum", Beatrun_GetPractice(ply) + 1)
+
+		ply.SpawnFreezeTime = nil
+
+		net.Start("BeatrunSpawn")
+			net.WriteFloat(CurTime())
+			net.WriteBool(false)
+			net.WriteUInt(Beatrun_GetPractice(ply), 10)
+		net.Send(ply)
+	end
+
 	if not CPSave then
 		ply.Course_StartTime = CurTime() + 2 * faststartmult
 
 		net.Start("BeatrunSpawn")
 			net.WriteFloat(CurTime())
 			net.WriteBool(ply.BuildModePlaying or false)
+			net.WriteUInt(0, 10)
 		net.Send(ply)
 
 		ply.SpawnFreezeTime = CurTime() + 1.75 * faststartmult

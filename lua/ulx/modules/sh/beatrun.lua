@@ -134,6 +134,7 @@ function ulx.courserestart(calling_ply, target_plys)
 
 		ply.CPSavePos = nil
 		ply.CPSaveVehicle = nil
+		ply:SetNW2Int("PracticeCP", 0)
 		ply:SetNW2Int("CPNum", 1)
 		ply:Spawn()
 	end

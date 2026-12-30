@@ -36,6 +36,7 @@ end
 if SERVER then
 	util.AddNetworkString("Checkpoint_Hit")
 	util.AddNetworkString("Checkpoint_Finish")
+	util.AddNetworkString("Course_Practice")
 end
 
 function LoadCheckpoints()
@@ -54,6 +55,66 @@ function LoadCheckpoints()
 			Checkpoints[v:GetCPNum()] = v
 		end
 	end
+end
+
+function Beatrun_GetPractice(ply)
+	return ply:GetNW2Int("PracticeCP", 0)
+end
+
+if SERVER then
+	local function CanPractice(num)
+		return IsValid(Checkpoints[num]) and IsValid(Checkpoints[num + 1])
+	end
+
+	function Beatrun_StopPractice(ply)
+		ply:SetNW2Int("PracticeCP", 0)
+		ply.CPHistory = nil
+	end
+
+	function Beatrun_LoadPractice(ply)
+		local num = Beatrun_GetPractice(ply)
+		if num == 0 then return false end
+
+		if not CanPractice(num) then
+			Beatrun_StopPractice(ply)
+
+			return false
+		end
+
+		local save = ply.CPHistory and ply.CPHistory[num]
+
+		if not save then
+			local pos = Checkpoints[num]:GetPos() + Vector(0, 0, 8)
+
+			save = {
+				pos = pos,
+				ang = Angle(0, (Checkpoints[num + 1]:GetPos() - pos):Angle().y, 0),
+				vel = vector_origin
+			}
+		end
+
+		ply.CPSavePos = save.pos
+		ply.CPSaveAng = save.ang
+		ply.CPSaveVel = save.vel
+		ply.CPSaveVehicle = save.vehicle
+		ply.ParkourSave = save.parkour
+
+		return true
+	end
+
+	net.Receive("Course_Practice", function(len, ply)
+		local num = net.ReadUInt(10)
+
+		if Course_Name == "" or ply.BuildMode or ply.BuildModePlaying or not ply:Alive() then return end
+		if (ply.LastSpawnTime or 0) + 0.5 > CurTime() then return end
+		if num > 0 and not CanPractice(num) then return end
+
+		if ply:InVehicle() then ply:ExitVehicle() end
+
+		ply:SetNW2Int("PracticeCP", num)
+		ply:SetNW2Int("CPNum", 1)
+		ply:Spawn()
+	end)
 end
 
 if CLIENT then
@@ -94,7 +155,7 @@ if CLIENT then
 			timetext = "+" .. string.FormattedTime(math.abs(vspb), "%02i:%02i:%03i")
 		end
 
-		if not LocalPlayer().BuildModePlaying then LocalPlayer():AddXP(5) end
+		if not LocalPlayer().BuildModePlaying and Beatrun_GetPractice(LocalPlayer()) == 0 then LocalPlayer():AddXP(5) end
 
 		timealpha = 1000
 	end)
@@ -117,6 +178,21 @@ if CLIENT then
 			timealpha = 1000
 
 			LocalPlayer():EmitSound("a_tt_finish_positive.ogg")
+
+			return
+		end
+
+		if Beatrun_GetPractice(LocalPlayer()) > 0 then
+			local slower = pbtotal > 0 and timestr >= 0
+
+			CheckpointNumber = -1
+			Course_EndTime = totaltime
+
+			timetext = (pbtotal == 0 and "" or slower and "+" or "-") .. string.FormattedTime(math.abs(timestr), "%02i:%02i:%03i")
+			timecolor = pbtotal == 0 and color_neutral or slower and color_negative or color_positive
+			timealpha = 1000
+
+			LocalPlayer():EmitSound(slower and "a_tt_finish_negative.ogg" or "a_tt_finish_positive.ogg")
 
 			return
 		end
@@ -190,6 +266,15 @@ function FinishCourse(ply)
 			-- Unless the run was restarted
 			if IsValid(ply) and ply.BuildModePlaying and ply:GetNW2Int("CPNum", 1) == -1 then BuildMode_Toggle(ply) end
 		end)
+
+		return
+	end
+
+	if Beatrun_GetPractice(ply) > 0 then
+		ply:SetNW2Int("CPNum", -1)
+
+		net.Start("Checkpoint_Finish")
+		net.Send(ply)
 
 		return
 	end
@@ -409,7 +494,7 @@ function LoadCheckpointTime()
 	return times or nil
 end
 
-function StartCourse(spawntime)
+function StartCourse(spawntime, practice)
 	local faststartmult = LocalPlayer():GetInfoNum("Beatrun_FastStart", 0) > 0 and 0.5 or 1
 	local testing = LocalPlayer().BuildModePlaying
 
@@ -419,19 +504,20 @@ function StartCourse(spawntime)
 	pbtotal = 0
 
 	if pbtimes then
-		for _, v in pairs(pbtimes) do
-			pbtotal = pbtotal + v
+		for i, v in pairs(pbtimes) do
+			if i > practice then pbtotal = pbtotal + v end
 		end
 	end
 
-	CheckpointNumber = 1
+	CheckpointNumber = practice + 1
 	countdown = 0
 	countdownalpha = 255
 	Course_GoTime = spawntime
-	Course_StartTime = spawntime + 2 * faststartmult
+	-- PLAYER:Spawn holds the player for 0.1 seconds
+	Course_StartTime = spawntime + (practice > 0 and 0.1 or 2 * faststartmult)
 	lastcptime = Course_StartTime
 
-	if (Course_Name ~= "" or testing) and not BuildMode then
+	if (Course_Name ~= "" or testing) and not BuildMode and practice == 0 then
 		hook.Add("Think", "StartCountdown", StartCountdown)
 		hook.Add("HUDPaint", "StartCountdownHUD", StartCountdownHUD)
 		hook.Add("StartCommand", "StartFreeze", StartFreeze)
@@ -446,6 +532,11 @@ function StartCourse(spawntime)
 		hook.Remove("Think", "StartCountdown")
 		hook.Remove("HUDPaint", "StartCountdownHUD")
 		hook.Remove("StartCommand", "StartFreeze")
+
+		if practice > 0 then
+			StopGhostReplay()
+			StopGhostRecording(false, false)
+		end
 	end
 end
 
@@ -462,6 +553,7 @@ end)
 net.Receive("BeatrunSpawn", function()
 	local spawntime = net.ReadFloat()
 	local testing = net.ReadBool()
+	local practice = net.ReadUInt(10)
 
 	hook.Run("BeatrunSpawn")
 
@@ -469,6 +561,6 @@ net.Receive("BeatrunSpawn", function()
 		-- Loading a course ends a playtest without leaving it
 		LocalPlayer().BuildModePlaying = testing
 
-		StartCourse(spawntime)
+		StartCourse(spawntime, practice)
 	end
 end)

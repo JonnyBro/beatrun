@@ -62,7 +62,7 @@ do
 	end
 end
 
-local Frame, List, OnlinePager, LocalPanel, AutosavePanel, CodePanel, BrowsePanel, ProfilePanel, SettingsPanel, PopupFrame
+local Frame, List, OnlinePager, LocalPanel, AutosavePanel, PracticePanel, CodePanel, BrowsePanel, ProfilePanel, SettingsPanel, PopupFrame
 
 local function SanitizeString(str)
 	str = string.lower(str)
@@ -1150,6 +1150,52 @@ function BuildAutosavePage()
 	AddLocalCourses(scroll, CoursesPath(), files, true)
 end
 
+-- Practice
+local function StartPractice(num)
+	net.Start("Course_Practice")
+		net.WriteUInt(num, 10)
+	net.SendToServer()
+
+	if IsValid(Frame) then Frame:Close() end
+end
+
+local function BuildPracticePage()
+	if not IsValid(PracticePanel) then return end
+
+	PracticePanel:Clear()
+
+	local body = MakeBody(PracticePanel)
+	MakeTitle(body, "#beatrun.coursesmenu.practice")
+
+	local count = table.Count(Checkpoints)
+
+	if Course_Name == "" or count < 2 or BuildMode or LocalPlayer().BuildModePlaying then
+		return MakeMessage(body, "#beatrun.coursesmenu.practice.unavailable")
+	end
+
+	MakeMessage(body, "#beatrun.coursesmenu.practice.hint"):DockMargin(0, 0, 0, S(12))
+
+	if Beatrun_GetPractice(LocalPlayer()) > 0 then
+		local row = MakeRow(body, 56)
+		MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function() StartPractice(0) end)
+		MakeLabel(row, "#beatrun.coursesmenu.practice.fullrun"):Dock(FILL)
+	end
+
+	local scroll = MakeScroll(body)
+	local times = LoadCheckpointTime() or {}
+
+	for num = 1, count - 1 do
+		local row = MakeRow(scroll, 64)
+		MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function() StartPractice(num) end)
+
+		MakeLabel(row, L("beatrun.buildmode.checkpoint"):format(num)):Dock(TOP)
+
+		if times[num + 1] then
+			MakeLabel(row, L("beatrun.coursesmenu.practice.best"):format(string.FormattedTime(times[num + 1], "%02i:%02i:%03i")), "BeatrunUISmall", CurrentTheme().text.muted):Dock(TOP)
+		end
+	end
+end
+
 -- Course by code
 local function BuildCodeCourseCard(parent, v)
 	local isOtherMap = v.mapName ~= currentMap
@@ -1985,6 +2031,8 @@ local function BuildCoursesChrome(panel)
 	local isSuperAdmin = LocalPlayer():IsSuperAdmin()
 
 	sidebar:AddGroup("#beatrun.coursesmenu.now")
+
+	PracticePanel = AddList("practice", "#beatrun.coursesmenu.practice", BuildPracticePage)
 
 	sidebar:AddButton("#beatrun.coursesmenu.localpage.buildmode", function()
 		LocalPlayer():ConCommand("beatrun_buildmode")
