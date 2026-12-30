@@ -75,7 +75,15 @@ Beatrun is an **infamous parkour gamemode for Garry's Mod**, now fully open-sour
 ### Build Mode
 
 - New interface with a props palette, search and hints for the keys you can press right now. Press `H` to see all of them.
-- Grid snapping (`N`), undo and redo (`CTRL+Z` / `CTRL+Y`).
+- **Free camera**: your character stays in place while you fly around. Hold RMB to look, click the mouse wheel to keep flying.
+- **Play from the camera** with `P`, press it again to come back. You'll see the path of your last run with the length and height of every jump.
+- **Move and rotate gizmos** (`W` / `R`), even for each end of a zipline. Or type exact numbers in the properties panel.
+- Blocks snap to their neighbours (`J`), hold `ALT` to move freely. Grid (`N`) and angle step (`M`) are adjustable.
+- **Build together**: you see other builders and what they've selected, nobody else can change those objects. Superadmins invite players with the Builders button.
+- Undo and redo (`CTRL+Z` / `CTRL+Y`), only for your own changes.
+- Object list with search (`L`), double click moves the camera to the object.
+- Autosave every 3 minutes and when you leave, the last 3 copies are in F4 -> Local. The Edit button there opens a course right in build mode.
+- Warnings before saving, for example if the spawn is inside a block.
 - Any model by its path, and props from the Spawn Menu are saved in your course too.
 - **Vehicles and NPCs** in courses. NPCs spawn with AI off, `I` toggles it.
 - Checkpoints work in vehicles, and respawning on a checkpoint puts you back in your vehicle.
