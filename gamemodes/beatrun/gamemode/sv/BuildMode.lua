@@ -1200,6 +1200,28 @@ net.Receive("BuildMode_Checkpoint", function(len, ply)
 	PushUndo(ply, { kind = "create", ents = { a } })
 end)
 
+local mapmins, mapmaxs
+
+-- Outside the map entities stop reaching the client and can't be selected anymore
+local function IsOutsideMap(value, axis)
+	if not mapmins then
+		mapmins, mapmaxs = game.GetWorld():GetModelBounds()
+
+		if not mapmins or mapmins:DistToSqr(mapmaxs) < 1 then
+			mapmins, mapmaxs = Vector(-16384, -16384, -16384), Vector(16384, 16384, 16384)
+		end
+	end
+
+	-- Written like this to catch NaN too
+	return not (value >= mapmins[axis] and value <= mapmaxs[axis])
+end
+
+local function IsPosOutsideMap(pos)
+	return IsOutsideMap(pos.x, 1) or IsOutsideMap(pos.y, 2) or IsOutsideMap(pos.z, 3)
+end
+
+local function NotifyOutsideMap(ply) BeatrunNotify(ply, "#beatrun.buildmode.outsidemap", NOTIFY_ERROR, 4) end
+
 net.Receive("BuildMode_SetSpawn", function(len, ply)
 	if not ply.BuildMode then return end
 
@@ -1207,10 +1229,13 @@ net.Receive("BuildMode_SetSpawn", function(len, ply)
 	local y = net.ReadFloat()
 	local z = net.ReadFloat()
 	local ang = net.ReadFloat()
-	local sum = x + y + z + ang
 
-	-- NaN and infinity
-	if sum ~= sum or math.abs(sum) == inf then return end
+	if IsPosOutsideMap(Vector(x, y, z)) or ang ~= ang or math.abs(ang) == inf then
+		NotifyOutsideMap(ply)
+
+		-- The client has already moved it
+		return Course_Sync(ply)
+	end
 
 	PushUndo(ply, { kind = "spawn", spawnpos = Vector(Course_StartPos), spawnang = Course_StartAng })
 
@@ -1557,16 +1582,31 @@ net.Receive("BuildMode_Transform", function(len, ply)
 
 	for _ = 1, net.ReadUInt(16) do table.insert(list, net.ReadEntity()) end
 
+	local function NewPose(pose)
+		local pos, ang = BuildModeTransform(pose.pos, pose.ang, pivot, axis, deg, delta)
+		local endpos = pose.endpos and BuildModeTransform(pose.endpos, pose.ang, pivot, axis, deg, delta)
+
+		if endpos and part == 1 then endpos = pose.endpos end
+		if endpos and part == 2 then pos = pose.pos end
+
+		return pos, ang, endpos
+	end
+
+	-- All or nothing, so the selection keeps its shape
+	for _, ent in ipairs(list) do
+		if IsBuildEntity(ent) then
+			local pos, _, endpos = NewPose(EntityPose(ent))
+
+			if IsPosOutsideMap(pos) or endpos and IsPosOutsideMap(endpos) then return NotifyOutsideMap(ply) end
+		end
+	end
+
 	if copy then list = CopyEntities(list) end
 
 	for _, ent in ipairs(list) do
 		if CanEdit(ply, ent) then
 			local pose = EntityPose(ent)
-			local pos, ang = BuildModeTransform(pose.pos, pose.ang, pivot, axis, deg, delta)
-			local endpos = pose.endpos and BuildModeTransform(pose.endpos, pose.ang, pivot, axis, deg, delta)
-
-			if endpos and part == 1 then endpos = pose.endpos end
-			if endpos and part == 2 then pos = pose.pos end
+			local pos, ang, endpos = NewPose(pose)
 
 			table.insert(moved, pose)
 
@@ -1608,6 +1648,8 @@ net.Receive("BuildMode_Property", function(len, ply)
 	value = math.Clamp(value, -32768, 32768)
 
 	local part = POSE_PROPERTIES[name]
+
+	if part and part[1] ~= "ang" and IsOutsideMap(value, part[2]) then return NotifyOutsideMap(ply) end
 
 	if part then
 		local old, poses = {}, {}
