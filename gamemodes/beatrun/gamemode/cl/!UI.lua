@@ -773,6 +773,95 @@ local function IsTyping()
 	return IsValid(focus) and focus:GetClassName() == "TextEntry"
 end
 
+local NOTICE_COLORS = {
+	[NOTIFY_GENERIC] = Color(80, 200, 80),
+	[NOTIFY_ERROR] = Color(235, 45, 45),
+	[NOTIFY_UNDO] = Color(230, 180, 60),
+	[NOTIFY_HINT] = Color(70, 120, 255)
+}
+
+local MAX_NOTICES = 6
+local notices = {}
+
+-- kind is one of NOTIFY_*. A notice with the same id is updated in place, the same text is counted
+local function Notify(text, kind, seconds, id)
+	text = L(text)
+	id = id or text
+
+	local notice
+
+	for _, v in ipairs(notices) do
+		if v.id == id then notice = v end
+	end
+
+	if not notice then
+		notice = { id = id, created = RealTime(), count = 0 }
+		table.insert(notices, notice)
+
+		if #notices > MAX_NOTICES then table.remove(notices, 1) end
+	end
+
+	notice.count = notice.text == text and notice.count + 1 or 1
+	notice.text = text
+	notice.color = NOTICE_COLORS[kind] or NOTICE_COLORS[NOTIFY_GENERIC]
+	notice.expires = RealTime() + (seconds or 4)
+
+	if notice.count > 1 then text = text .. " x" .. notice.count end
+
+	notice.markup = markup.Parse("<font=BeatrunUISmall>" .. markup.Escape(text) .. "</font>", S(420))
+end
+
+net.Receive("BeatrunNotify", function() Notify(net.ReadString(), net.ReadUInt(3), net.ReadUInt(5)) end)
+
+-- An overlay, because menus are popups and cover everything else
+hook.Add("DrawOverlay", "BeatrunNotices", function()
+	if #notices == 0 or gui.IsGameUIVisible() then return end
+
+	local now = RealTime()
+	local theme = CurrentTheme()
+	local pad = S(10)
+
+	-- Set by the course editor, so its panels aren't covered
+	local area = BeatrunUI.NotifyArea
+	local right = area and area.right or ScrW() - S(24)
+	local bottom = area and area.bottom or ScrH() * 0.8
+
+	for i = #notices, 1, -1 do
+		local notice = notices[i]
+		local left = notice.expires - now
+
+		if left <= 0 then
+			table.remove(notices, i)
+
+			continue
+		end
+
+		local w, h = notice.markup:GetWidth() + pad * 2 + S(3), notice.markup:GetHeight() + pad * 2
+
+		bottom = bottom - h
+		notice.y = Lerp(math.min(RealFrameTime() * 12, 1), notice.y or bottom, bottom)
+
+		local x, y = right - w, math.Round(notice.y)
+
+		surface.SetAlphaMultiplier(math.Clamp(math.min((now - notice.created) / 0.15, left / 0.3), 0, 1))
+
+		surface.SetDrawColor(20, 20, 20, 235)
+		surface.DrawRect(x, y, w, h)
+
+		surface.SetDrawColor(theme.border)
+		surface.DrawOutlinedRect(x, y, w, h, 1)
+
+		surface.SetDrawColor(notice.color)
+		surface.DrawRect(x, y, S(3), h)
+
+		notice.markup:Draw(x + S(3) + pad, y + pad)
+
+		surface.SetAlphaMultiplier(1)
+
+		bottom = bottom - S(6)
+	end
+end)
+
 BeatrunUI = {
 	S = S,
 	L = L,
@@ -796,5 +885,6 @@ BeatrunUI = {
 	StyleCheckBox = StyleCheckBox,
 	IsCursorOverUI = IsCursorOverUI,
 	IsLargeWindowOpen = IsLargeWindowOpen,
-	IsTyping = IsTyping
+	IsTyping = IsTyping,
+	Notify = Notify
 }
