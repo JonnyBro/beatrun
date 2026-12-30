@@ -480,7 +480,7 @@ if CLIENT then
 
 		remainingtime = math.max(remainingtime, 0)
 
-		local timer = string.FormattedTime(remainingtime, "%02i:%02i:%02i")
+		local timer = string.FormattedTime(remainingtime, "%02i:%02i:%03i")
 		local tw, _ = surface.GetTextSize(timer)
 
 		surface.SetTextPos(ScrW() * 0.5 - tw * 0.5, ScrH() * 0.25)

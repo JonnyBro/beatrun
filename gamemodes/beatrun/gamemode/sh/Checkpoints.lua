@@ -81,17 +81,17 @@ if CLIENT then
 			LocalPlayer():EmitSound("a_tt_cp_neutral.ogg")
 
 			timecolor = color_neutral
-			timetext = string.FormattedTime(math.abs(timetaken), "%02i:%02i:%02i")
+			timetext = string.FormattedTime(math.abs(timetaken), "%02i:%02i:%03i")
 		elseif vspb < 0 then
 			LocalPlayer():EmitSound("a_tt_cp_positive.ogg")
 
 			timecolor = color_positive
-			timetext = "-" .. string.FormattedTime(math.abs(vspb), "%02i:%02i:%02i")
+			timetext = "-" .. string.FormattedTime(math.abs(vspb), "%02i:%02i:%03i")
 		else
 			LocalPlayer():EmitSound("a_tt_cp_negative.ogg")
 
 			timecolor = color_negative
-			timetext = "+" .. string.FormattedTime(math.abs(vspb), "%02i:%02i:%02i")
+			timetext = "+" .. string.FormattedTime(math.abs(vspb), "%02i:%02i:%03i")
 		end
 
 		if not LocalPlayer().BuildModePlaying then LocalPlayer():AddXP(5) end
@@ -112,7 +112,7 @@ if CLIENT then
 			CheckpointNumber = -1
 			Course_EndTime = totaltime
 
-			timetext = string.FormattedTime(totaltime, "%02i:%02i:%02i")
+			timetext = string.FormattedTime(totaltime, "%02i:%02i:%03i")
 			timecolor = color_neutral
 			timealpha = 1000
 
@@ -131,13 +131,13 @@ if CLIENT then
 		end
 
 		if pbtotal == 0 or totaltime < pbtotal then
-			timetext = "-" .. string.FormattedTime(math.abs(timestr), "%02i:%02i:%02i")
+			timetext = "-" .. string.FormattedTime(math.abs(timestr), "%02i:%02i:%03i")
 			timecolor = color_positive
 
 			LocalPlayer():EmitSound("a_tt_finish_positive.ogg")
 			SaveCheckpointTime()
 		else
-			timetext = "+" .. string.FormattedTime(math.abs(timestr), "%02i:%02i:%02i")
+			timetext = "+" .. string.FormattedTime(math.abs(timestr), "%02i:%02i:%03i")
 			timecolor = color_negative
 
 			LocalPlayer():EmitSound("a_tt_finish_negative.ogg")
@@ -269,7 +269,7 @@ function CourseHUD()
 	local totaltime = CheckpointNumber ~= -1 and math.max(0, CurTime() - Course_StartTime) or Course_EndTime
 
 	if incourse then
-		local text = string.FormattedTime(totaltime, "%02i:%02i:%02i")
+		local text = string.FormattedTime(totaltime, "%02i:%02i:%03i")
 		surface.SetFont("BeatrunHUD")
 
 		local w, _ = surface.GetTextSize(text)
@@ -359,7 +359,7 @@ function CourseHUD()
 	end
 
 	if incourse and pbtimes then
-		local text = string.FormattedTime(pbtotal, "%02i:%02i:%02i")
+		local text = string.FormattedTime(pbtotal, "%02i:%02i:%03i")
 		surface.SetFont("BeatrunHUD")
 
 		local w, h = surface.GetTextSize(text)

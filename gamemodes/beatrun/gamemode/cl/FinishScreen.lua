@@ -10,7 +10,7 @@ local color_muted = Color(200, 200, 200)
 local result
 
 local function TimeText(time)
-	return string.FormattedTime(time, "%02i:%02i:%02i")
+	return string.FormattedTime(time, "%02i:%02i:%03i")
 end
 
 local function Difference(time, best)

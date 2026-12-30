@@ -1219,7 +1219,7 @@ local function BuildCodeCourseCard(parent, v)
 	stats:Dock(TOP)
 	stats:DockMargin(0, S(8), 0, 0)
 
-	local record = MakeLabel(card, v.bestTime and L("beatrun.coursesmenu.codepage.record"):format(string.FormattedTime(v.bestTime, "%02i:%02i:%02i")) or L("beatrun.coursesmenu.codepage.norecord"), "BeatrunUI")
+	local record = MakeLabel(card, v.bestTime and L("beatrun.coursesmenu.codepage.record"):format(string.FormattedTime(v.bestTime, "%02i:%02i:%03i")) or L("beatrun.coursesmenu.codepage.norecord"), "BeatrunUI")
 	record:Dock(TOP)
 	record:DockMargin(0, S(4), 0, 0)
 

@@ -414,7 +414,7 @@ function BeatrunLeaderboard(forced)
 	local starW = surface.GetTextSize("★")
 	local starX = x + w - pad - starW
 	local valueRight = starX - S(10)
-	local valueW = surface.GetTextSize("00:00:00")
+	local valueW = surface.GetTextSize("00:00:000")
 	local nameRight = valueRight - valueW - S(16)
 
 	for k, v in ipairs(displayPlayers) do
@@ -430,7 +430,7 @@ function BeatrunLeaderboard(forced)
 			pbtimenum = v:GetNW2Int("DeathmatchKills", 0)
 			value = tostring(pbtimenum)
 		elseif pbtimenum ~= 0 then
-			value = string.FormattedTime(pbtimenum, "%02i:%02i:%02i")
+			value = string.FormattedTime(pbtimenum, "%02i:%02i:%03i")
 		end
 
 		local color = pbtimenum ~= 0 and placecolors[k] or color_white

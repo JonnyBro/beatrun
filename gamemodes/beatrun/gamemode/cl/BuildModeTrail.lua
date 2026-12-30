@@ -90,7 +90,7 @@ function BuildModeSplitText(cp)
 	local time = splits[cp]
 	if not time then return "" end
 
-	return string.format(" | %s (+%s)", string.FormattedTime(time.total, "%02i:%02i:%02i"), string.FormattedTime(time.split, "%02i:%02i:%02i"))
+	return string.format(" | %s (+%s)", string.FormattedTime(time.total, "%02i:%02i:%03i"), string.FormattedTime(time.split, "%02i:%02i:%03i"))
 end
 
 hook.Add("PostDrawTranslucentRenderables", "BuildModeTrail", function(depth, skybox, skybox3d)
