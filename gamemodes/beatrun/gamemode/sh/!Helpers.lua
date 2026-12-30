@@ -1,18 +1,3 @@
-ParkourXP = {
-	roll = 3,
-	sidestepleft = 1,
-	sidestepright = 1,
-	slide = 1,
-	vault = 2,
-	climb = 4,
-	wallrunh = 2,
-	springboard = 2,
-	wallrunv = 2,
-	coil = 1,
-	swingbar = 4,
-	step = 1
-}
-
 CreateConVar("Beatrun_RandomLoadouts", "beatrun", { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "")
 
 -- Migrate old vars
@@ -35,10 +20,6 @@ if SERVER then
 			net.WriteUInt(seconds, 5)
 		net.Send(ply)
 	end
-end
-
-function CalcXPForNextLevel(level)
-	return math.Round(0.25 * level ^ 3 + 0.8 * level ^ 2 + 2 * level)
 end
 
 function LerpL(t, a, b)
