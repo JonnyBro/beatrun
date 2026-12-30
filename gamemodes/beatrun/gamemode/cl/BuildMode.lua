@@ -787,6 +787,12 @@ buildmodeinputs = {
 	[KEY_S] = function()
 		if camcontrol then return end
 
+		if BuildModeLocked[playerstart] then
+			notification.AddLegacy("#beatrun.buildmode.spawnlocked", NOTIFY_ERROR, 3)
+
+			return
+		end
+
 		BuildModeSetSpawn(CursorTrace().HitPos, camang.y)
 	end,
 	[KEY_D] = function(ignorecombo)
