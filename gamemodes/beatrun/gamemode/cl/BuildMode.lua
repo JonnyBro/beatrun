@@ -514,6 +514,9 @@ end
 local courseholder = {}
 local coursecallback
 local coursewarnings = {}
+local courseseq = 0
+local savedseq = -1
+local autosavefailed = false
 
 -- The server builds the course: far entities don't reach the client or have old positions on it
 function RequestCourse(name, speed, callback)
@@ -525,7 +528,10 @@ function RequestCourse(name, speed, callback)
 	net.SendToServer()
 end
 
-net.Receive("BuildMode_CourseWarnings", function() coursewarnings = net.ReadTable(true) end)
+net.Receive("BuildMode_CourseWarnings", function()
+	coursewarnings = net.ReadTable(true)
+	courseseq = net.ReadUInt(32)
+end)
 
 net.Receive("BuildMode_SaveCourse", function()
 	local data = Beatrun_ReadCourseChunk(courseholder)
@@ -548,7 +554,9 @@ net.Receive("BuildMode_Autosave", function()
 
 	file.CreateDir(dir)
 
-	if not file.Write(dir .. os.time() .. ".txt", data) then
+	autosavefailed = not file.Write(dir .. os.time() .. ".txt", data)
+
+	if autosavefailed then
 		BeatrunUI.Notify("#beatrun.coursesmenu.notification.save.failed", NOTIFY_ERROR, 5)
 
 		return
@@ -568,8 +576,22 @@ function SaveCourse(name, speed, callback)
 
 		local saved = file.Write(dir .. id .. ".txt", util.Compress(json))
 
+		if saved then savedseq = courseseq end
+
 		callback(saved and id or nil)
 	end)
+end
+
+-- Nothing for a course without changes, otherwise if it's saved and when the last autosave was
+function BuildModeSaveState()
+	local seq = GetGlobal2Int("BREditSeq")
+
+	if seq == savedseq then return true end
+	if seq == GetGlobal2Int("BRCleanSeq") then return end
+
+	local autosaved = LocalPlayer():GetNW2Float("BRAutosaved")
+
+	return false, autosaved > 0 and not autosavefailed and CurTime() - autosaved or nil
 end
 
 local function CheckCourse(json)
@@ -729,6 +751,20 @@ local function DuplicateSelected(grab)
 
 	timer.Simple(0.1, LoadCheckpoints)
 end
+
+-- 0 undoes the last action
+local function Undo(seq)
+	net.Start("BuildMode_Undo")
+		net.WriteUInt(seq, 32)
+	net.SendToServer()
+end
+
+net.Receive("BuildMode_Deleted", function()
+	local seq = net.ReadUInt(32)
+	local text = language.GetPhrase("beatrun.buildmode.deleted"):format(net.ReadUInt(16))
+
+	BeatrunUI.Notify(text, NOTIFY_UNDO, 6, "deleted" .. seq, { text = "#beatrun.buildmode.hint.undo", onClick = function() Undo(seq) end })
+end)
 
 -- By the action's id from BuildModeKeys.lua
 buildmodeinputs = {
@@ -903,8 +939,7 @@ buildmodeinputs = {
 		BuildModeToggleList()
 	end,
 	undo = function()
-		net.Start("BuildMode_Undo")
-		net.SendToServer()
+		Undo(0)
 	end,
 	redo = function()
 		net.Start("BuildMode_Redo")

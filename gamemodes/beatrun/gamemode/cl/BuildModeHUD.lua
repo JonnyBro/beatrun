@@ -1355,6 +1355,20 @@ local function HintContext()
 	return "idle"
 end
 
+local function SaveText()
+	local saved, autosaved = BuildModeSaveState()
+
+	if saved == nil then return "" end
+	if saved then return L("beatrun.buildmode.save.saved") end
+
+	local text = L("beatrun.buildmode.save.unsaved")
+	if not autosaved then return text end
+
+	local minutes = math.floor(autosaved / 60)
+
+	return text .. ", " .. (minutes > 0 and L("beatrun.buildmode.save.autosaved"):format(minutes) or L("beatrun.buildmode.save.autosavednow"))
+end
+
 local function BuildStatusBar()
 	local panel = Root()
 	panel:SetMouseInputEnabled(false)
@@ -1372,8 +1386,11 @@ local function BuildStatusBar()
 
 		-- What doesn't fit is in the list of all keys
 		local help = KeyText("{help} ") .. L("beatrun.buildmode.hint.help")
-		local limit = w - pad - surface.GetTextSize(help) - gap
+		local save = SaveText()
+		local saveX = w - pad - surface.GetTextSize(help) - gap
+		local limit = saveX - surface.GetTextSize(save) - gap
 
+		draw.SimpleText(save, "BeatrunEditor", saveX, h / 2, theme.text.primary, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 		draw.SimpleText(help, "BeatrunEditor", w - pad, h / 2, theme.text.muted, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 
 		for _, hint in ipairs(HINTS[HintContext()]) do

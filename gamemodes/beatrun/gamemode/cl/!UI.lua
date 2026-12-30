@@ -845,8 +845,15 @@ local NOTICE_COLORS = {
 local MAX_NOTICES = 6
 local notices = {}
 
--- kind is one of NOTIFY_*. A notice with the same id is updated in place, the same text is counted
-local function Notify(text, kind, seconds, id)
+local function RemoveNotice(index)
+	local notice = table.remove(notices, index)
+
+	if IsValid(notice.button) then notice.button:Remove() end
+end
+
+-- kind is one of NOTIFY_*. A notice with the same id is updated in place, the same text is counted.
+-- button is { text, onClick }, a click closes the notice
+local function Notify(text, kind, seconds, id, button)
 	text = L(text)
 	id = id or text
 
@@ -860,7 +867,7 @@ local function Notify(text, kind, seconds, id)
 		notice = { id = id, created = RealTime(), count = 0 }
 		table.insert(notices, notice)
 
-		if #notices > MAX_NOTICES then table.remove(notices, 1) end
+		if #notices > MAX_NOTICES then RemoveNotice(1) end
 	end
 
 	notice.count = notice.text == text and notice.count + 1 or 1
@@ -871,6 +878,26 @@ local function Notify(text, kind, seconds, id)
 	if notice.count > 1 then text = text .. " x" .. notice.count end
 
 	notice.markup = markup.Parse("<font=BeatrunUISmall>" .. markup.Escape(text) .. "</font>", S(420))
+
+	if not button or IsValid(notice.button) then return end
+
+	-- Only takes the clicks, the overlay draws it with the rest of the notice
+	local panel = vgui.Create("DButton")
+	panel:SetText("")
+	panel:SetCursor("hand")
+	panel.Paint = nil
+
+	panel.DoClick = function()
+		notice.expires = 0
+
+		button.onClick()
+	end
+
+	surface.SetFont("BeatrunUISmall")
+
+	notice.button = panel
+	notice.buttonText = L(button.text)
+	notice.buttonW = surface.GetTextSize(notice.buttonText) + S(20)
 end
 
 net.Receive("BeatrunNotify", function() Notify(net.ReadString(), net.ReadUInt(3), net.ReadUInt(5)) end)
@@ -893,12 +920,13 @@ hook.Add("DrawOverlay", "BeatrunNotices", function()
 		local left = notice.expires - now
 
 		if left <= 0 then
-			table.remove(notices, i)
+			RemoveNotice(i)
 
 			continue
 		end
 
-		local w, h = notice.markup:GetWidth() + pad * 2 + S(3), notice.markup:GetHeight() + pad * 2
+		local buttonW = notice.buttonW or 0
+		local w, h = notice.markup:GetWidth() + pad * 2 + S(3) + buttonW, notice.markup:GetHeight() + pad * 2
 
 		bottom = bottom - h
 		notice.y = Lerp(math.min(RealFrameTime() * 12, 1), notice.y or bottom, bottom)
@@ -917,6 +945,21 @@ hook.Add("DrawOverlay", "BeatrunNotices", function()
 		surface.DrawRect(x, y, S(3), h)
 
 		notice.markup:Draw(x + S(3) + pad, y + pad)
+
+		if IsValid(notice.button) then
+			notice.button:SetPos(right - buttonW, y)
+			notice.button:SetSize(buttonW, h)
+
+			if notice.button:IsHovered() then
+				surface.SetDrawColor(ColorAlpha(theme.accent, 90))
+				surface.DrawRect(right - buttonW, y, buttonW, h)
+			end
+
+			surface.SetDrawColor(theme.border)
+			surface.DrawOutlinedRect(right - buttonW, y, buttonW, h, 1)
+
+			draw.SimpleText(notice.buttonText, "BeatrunUISmall", right - buttonW / 2, y + h / 2, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
 
 		surface.SetAlphaMultiplier(1)
 

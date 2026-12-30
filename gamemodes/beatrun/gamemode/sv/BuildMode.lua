@@ -15,6 +15,7 @@ util.AddNetworkString("Course_Stop")
 util.AddNetworkString("BuildMode_Undo")
 util.AddNetworkString("BuildMode_Redo")
 util.AddNetworkString("BuildMode_Undone")
+util.AddNetworkString("BuildMode_Deleted")
 util.AddNetworkString("BuildMode_ToggleAI")
 util.AddNetworkString("BuildMode_Camera")
 util.AddNetworkString("BuildMode_Play")
@@ -41,6 +42,13 @@ function Course_Sync(ply)
 	if ply then net.Send(ply) else net.Broadcast() end
 end
 
+-- The status bar compares this with the number of the last edit. After the cleanup's own autosave
+local function MarkCourseClean()
+	SetGlobal2Int("BRCleanSeq", GetGlobal2Int("BREditSeq"))
+
+	for _, ply in ipairs(player.GetAll()) do ply:SetNW2Float("BRAutosaved", 0) end
+end
+
 function Course_Stop(len, ply)
 	if ply and not ply:IsSuperAdmin() then return end
 
@@ -62,6 +70,8 @@ function Course_Stop(len, ply)
 	-- After the last autosave, it still needs the spawn
 	Course_StartPos:Zero()
 	Course_Sync()
+
+	MarkCourseClean()
 end
 
 net.Receive("Course_Stop", Course_Stop)
@@ -357,6 +367,12 @@ local REVERT_OP = {
 
 local editseq = 0
 
+local function RaiseEdits()
+	editseq = editseq + 1
+
+	SetGlobal2Int("BREditSeq", editseq)
+end
+
 -- Players start at Course_StartPos, the entity is only for the builders
 local function UpdateSpawn()
 	local ent = BuildModeFindSpawn()
@@ -377,7 +393,7 @@ end
 
 -- Remembers who changed the entities last, so an undo doesn't revert someone else's work
 local function StampAction(ply, action)
-	editseq = editseq + 1
+	RaiseEdits()
 	action.seq = editseq
 
 	-- The edit itself can come after this
@@ -407,6 +423,8 @@ local function PushUndo(ply, action)
 	table.insert(ply.BuildModeUndo, action)
 
 	if #ply.BuildModeUndo > UNDO_LIMIT then table.remove(ply.BuildModeUndo, 1) end
+
+	return action.seq
 end
 
 local function Resolve(ply, ent)
@@ -534,7 +552,7 @@ hook.Add("OnNPCKilled", "BuildModeKilled", function(npc)
 
 	-- The body can stay for a while, it's not a part of the course anymore
 	npc:SetNW2String("BRSpawnable", "")
-	editseq = editseq + 1
+	RaiseEdits()
 end)
 
 hook.Add("PostCleanupMap", "BuildModeKilled", function() killed = {} end)
@@ -560,7 +578,7 @@ local function RestoreKilled()
 	end
 
 	killed = {}
-	editseq = editseq + 1
+	RaiseEdits()
 end
 
 local function ReturnToSpawn()
@@ -630,7 +648,7 @@ local function OrderCheckpoints(ent, num)
 	for i, cp in ipairs(cps) do
 		if cp:GetCPNum() ~= i then
 			cp:SetCPNum(i)
-			editseq = editseq + 1
+			RaiseEdits()
 		end
 	end
 
@@ -785,10 +803,18 @@ local function ApplyOperation(ply, action)
 	return inverse, count
 end
 
-local function StepHistory(ply, from, to, isRedo)
+-- seq picks one action, no matter what was done after it. 0 is the last one
+local function StepHistory(ply, from, to, isRedo, seq)
 	if not ply.BuildMode then return end
 
-	local action = ply[from] and table.remove(ply[from])
+	local history = ply[from] or {}
+	local index = #history
+
+	if seq ~= 0 then
+		while index > 0 and history[index].seq ~= seq do index = index - 1 end
+	end
+
+	local action = index > 0 and table.remove(history, index)
 	local count, skipped = 0, 0
 
 	if action then
@@ -814,7 +840,7 @@ local function StepHistory(ply, from, to, isRedo)
 	net.Send(ply)
 end
 
-net.Receive("BuildMode_Undo", function(len, ply) StepHistory(ply, "BuildModeUndo", "BuildModeRedo", false) end)
+net.Receive("BuildMode_Undo", function(len, ply) StepHistory(ply, "BuildModeUndo", "BuildModeRedo", false, net.ReadUInt(32)) end)
 
 -- The spawn menu puts things in front of the player, not the camera
 local function MoveToCamera(ply, ent)
@@ -854,7 +880,7 @@ hook.Add("PlayerSpawnedProp", "BuildModeSpawnMenuProps", function(ply, model, en
 	PushUndo(ply, { kind = "create", ents = { ent } })
 end)
 
-net.Receive("BuildMode_Redo", function(len, ply) StepHistory(ply, "BuildModeRedo", "BuildModeUndo", true) end)
+net.Receive("BuildMode_Redo", function(len, ply) StepHistory(ply, "BuildModeRedo", "BuildModeUndo", true, 0) end)
 
 local function TagSpawnMenuEntity(ply, ent, id)
 	if not ply.BuildMode or not IsValid(ent) or not BuildModeSpawnable(id) then return end
@@ -901,6 +927,7 @@ function BuildModeAutosave(players)
 
 	for _, ply in ipairs(pending) do
 		ply.BuildModeAutosaved = editseq
+		ply:SetNW2Float("BRAutosaved", CurTime())
 
 		Beatrun_SendCourseChunks("BuildMode_Autosave", data, ply)
 	end
@@ -1172,7 +1199,12 @@ net.Receive("BuildMode_Delete", function(len, ply)
 		end
 	end
 
-	if #removed > 0 then PushUndo(ply, { kind = "remove", items = removed }) end
+	if #removed == 0 then return end
+
+	net.Start("BuildMode_Deleted")
+		net.WriteUInt(PushUndo(ply, { kind = "remove", items = removed }), 32)
+		net.WriteUInt(#removed, 16)
+	net.Send(ply)
 end)
 
 net.Receive("BuildMode_Highlight", function(len, ply)
@@ -1411,6 +1443,8 @@ function Beatrun_ReadCourse(data, id)
 
 	Course_Sync()
 
+	MarkCourseClean()
+
 	for _, v in pairs(player.GetAll()) do
 		v.BuildModeUndo = nil
 		v.BuildModeRedo = nil
@@ -1569,6 +1603,7 @@ net.Receive("BuildMode_SaveCourse", function(len, ply)
 
 	net.Start("BuildMode_CourseWarnings")
 		net.WriteTable(CourseWarnings(save, ply), true)
+		net.WriteUInt(editseq, 32)
 	net.Send(ply)
 
 	Beatrun_SendCourseChunks("BuildMode_SaveCourse", util.Compress(util.TableToJSON(save)), ply)
