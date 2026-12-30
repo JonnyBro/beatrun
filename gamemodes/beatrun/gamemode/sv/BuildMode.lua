@@ -899,46 +899,49 @@ net.Receive("BuildMode_Place", function(len, ply)
 	PushUndo(ply, { kind = "create", ents = { a } })
 end)
 
-net.Receive("BuildMode_Duplicate", function(len, ply)
-	if not ply.BuildMode then return end
-
-	local selected = net.ReadTable()
-	local selectedents = net.ReadTable()
+local function CopyEntities(list)
 	local created = {}
 
 	LoadCheckpoints()
 
 	local cpnum = table.maxn(Checkpoints)
 
-	for _, list in ipairs({ selected, selectedents }) do
-		for _, v in pairs(list) do
-			if not IsBuildEntity(v) then continue end
+	for _, v in pairs(list) do
+		if not IsBuildEntity(v) then continue end
 
-			local snap = SnapshotEntity(v)
-			snap.pos = v:GetPos()
-			snap.ang = v:GetAngles()
+		local snap = SnapshotEntity(v)
+		snap.pos = v:GetPos()
+		snap.ang = v:GetAngles()
 
-			if snap.cpnum then
-				cpnum = cpnum + 1
-				snap.cpnum = cpnum
-			end
-
-			local ent = RestoreEntity(snap)
-			if IsValid(ent) then table.insert(created, ent) end
+		if snap.cpnum then
+			cpnum = cpnum + 1
+			snap.cpnum = cpnum
 		end
+
+		local ent = RestoreEntity(snap)
+		if IsValid(ent) then table.insert(created, ent) end
 	end
 
 	LoadCheckpoints()
 
+	return created
+end
+
+-- The client selects the copies when it gets them
+local function SendCopies(ply, created)
 	if #created == 0 then return end
 
 	PushUndo(ply, { kind = "create", ents = created })
 
 	net.Start("BuildMode_Duplicate")
-		net.WriteUInt(#created, 16)
-
-		for _, ent in ipairs(created) do net.WriteUInt(ent:EntIndex(), 16) end
+		WriteIndexes(created)
 	net.Send(ply)
+end
+
+net.Receive("BuildMode_Duplicate", function(len, ply)
+	if not ply.BuildMode then return end
+
+	SendCopies(ply, CopyEntities(table.Add(net.ReadTable(), net.ReadTable())))
 end)
 
 net.Receive("BuildMode_Delete", function(len, ply)
@@ -1363,16 +1366,19 @@ net.Receive("BuildMode_Transform", function(len, ply)
 	local deg = net.ReadFloat()
 	-- 1 and 2 move only the start or the end of a zipline or a rope
 	local part = net.ReadUInt(2)
+	local copy = net.ReadBool()
 	local sum = pivot:LengthSqr() + axis:LengthSqr() + delta:LengthSqr() + deg
 
 	-- NaN and infinity
 	if sum ~= sum or math.abs(sum) == inf then return end
 
-	local moved = {}
+	local list, moved = {}, {}
 
-	for _ = 1, net.ReadUInt(16) do
-		local ent = net.ReadEntity()
+	for _ = 1, net.ReadUInt(16) do table.insert(list, net.ReadEntity()) end
 
+	if copy then list = CopyEntities(list) end
+
+	for _, ent in ipairs(list) do
 		if CanEdit(ply, ent) then
 			local pose = EntityPose(ent)
 			local pos, ang = BuildModeTransform(pose.pos, pose.ang, pivot, axis, deg, delta)
@@ -1387,6 +1393,7 @@ net.Receive("BuildMode_Transform", function(len, ply)
 		end
 	end
 
+	if copy then return SendCopies(ply, list) end
 	if #moved > 0 then PushUndo(ply, { kind = "move", items = moved }) end
 end)
 
@@ -1405,29 +1412,49 @@ local POSE_PROPERTIES = {
 net.Receive("BuildMode_Property", function(len, ply)
 	if not ply.BuildMode then return end
 
-	local ent = net.ReadEntity()
+	local list = {}
+
+	for _ = 1, net.ReadUInt(16) do
+		local ent = net.ReadEntity()
+		if CanEdit(ply, ent) then table.insert(list, ent) end
+	end
+
 	local name = net.ReadString()
 	local value = net.ReadFloat()
 
-	if not CanEdit(ply, ent) or value ~= value then return end
+	if #list == 0 or value ~= value then return end
 
 	value = math.Clamp(value, -32768, 32768)
 
 	local part = POSE_PROPERTIES[name]
 
 	if part then
-		local pose = EntityPose(ent)
-		if not pose[part[1]] then return end
+		local old, poses = {}, {}
 
-		PushUndo(ply, { kind = "move", items = { EntityPose(ent) } })
+		for _, ent in ipairs(list) do
+			local pose = EntityPose(ent)
 
-		pose[part[1]][part[2]] = value
+			if pose[part[1]] then
+				table.insert(old, EntityPose(ent))
+				table.insert(poses, pose)
+			end
+		end
 
-		SetEntityPose(ent, pose.pos, pose.ang, pose.endpos)
+		if #old == 0 then return end
+
+		PushUndo(ply, { kind = "move", items = old })
+
+		for _, pose in ipairs(poses) do
+			pose[part[1]][part[2]] = value
+
+			SetEntityPose(pose.ent, pose.pos, pose.ang, pose.endpos)
+		end
 
 		return
 	end
 
+	-- The rest is edited only one entity at a time
+	local ent = list[1]
 	local property = PROPERTIES[name]
 	local old = property and property.get(ent)
 	if not old then return end

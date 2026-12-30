@@ -77,7 +77,7 @@ Beatrun is an **infamous parkour gamemode for Garry's Mod**, now fully open-sour
 - New interface with a props palette, search and hints for the keys you can press right now. Press `H` to see all of them.
 - **Free camera**: your character stays in place while you fly around. Hold RMB to look, click the mouse wheel to keep flying.
 - **Play from the camera** with `P`, press it again to come back. You'll see the path of your last run with the length and height of every jump.
-- **Move and rotate gizmos** (`W` / `R`), even for each end of a zipline. Or type exact numbers in the properties panel.
+- **Move and rotate gizmos** (`W` / `E`), even for each end of a zipline. Hold `SHIFT` while dragging to make a copy. In the properties panel you can type exact numbers or drag them with the mouse, for several objects at once too.
 - Blocks snap to their neighbours (`J`), hold `ALT` to move freely. Grid (`N`) and angle step (`M`) are adjustable.
 - **Build together**: you see other builders and what they've selected, nobody else can change those objects. Superadmins invite players with the Builders button.
 - Undo and redo (`CTRL+Z` / `CTRL+Y`), only for your own changes.

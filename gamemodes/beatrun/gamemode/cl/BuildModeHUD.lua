@@ -473,16 +473,27 @@ local function PaintField(field, w, h, text, placeholder, stripe)
 	draw.SimpleText(empty and L(placeholder) or text, "BeatrunEditor", S(7), h / 2, empty and theme.text.muted or theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 end
 
-local function SetProperty(ent, name, value)
-	if ent == playerstart then
-		local pos = Vector(Course_StartPos)
-		if name ~= "yaw" then pos[name] = value end
+local function SetProperty(list, name, value)
+	local ents = {}
 
-		return BuildModeSetSpawn(pos, name == "yaw" and value or Course_StartAng)
+	for _, ent in ipairs(list) do
+		if ent == playerstart then
+			local pos = Vector(Course_StartPos)
+			if name ~= "yaw" then pos[name] = value end
+
+			BuildModeSetSpawn(pos, name == "yaw" and value or Course_StartAng)
+		elseif IsValid(ent) then
+			table.insert(ents, ent)
+		end
 	end
 
+	if #ents == 0 then return end
+
 	net.Start("BuildMode_Property")
-		net.WriteEntity(ent)
+		net.WriteUInt(#ents, 16)
+
+		for _, ent in ipairs(ents) do net.WriteEntity(ent) end
+
 		net.WriteString(name)
 		net.WriteFloat(value)
 	net.SendToServer()
@@ -534,7 +545,7 @@ local function PropertyRows(ent)
 	elseif class == "tt_cp" then
 		Number("number", { { "cpnum", nil, function() return ent:GetCPNum() end } })
 	elseif class == "br_zipline" then
-		Toggle("twoway", function() return ent:GetTwoWay() end, function() SetProperty(ent, "twoway", ent:GetTwoWay() and 0 or 1) end)
+		Toggle("twoway", function() return ent:GetTwoWay() end, function() SetProperty({ ent }, "twoway", ent:GetTwoWay() and 0 or 1) end)
 	elseif class == "prop_physics" and not buildmode_propmatsblacklist[buildmode_props_index[ent:GetModel()]] then
 		Toggle("highlight", function() return ent:GetMaterial() == "medge/redplainplastervertex" end, function() buildmodeinputs[KEY_T]() end)
 	elseif ent:IsNPC() then
@@ -564,6 +575,88 @@ local function FormatNumber(value, digits)
 	return text == "-0" and "0" or text
 end
 
+local SHARED_ROWS = { position = true, angle = true, highlight = true, ai = true }
+
+-- Rows of all entities together: every field and toggle gets a list of targets
+local function InspectorRows(ents)
+	local rows, bylabel = {}, {}
+
+	for _, ent in ipairs(ents) do
+		for _, data in ipairs(PropertyRows(ent)) do
+			if #ents > 1 and not SHARED_ROWS[data.label] then continue end
+
+			local row = bylabel[data.label]
+
+			if not row then
+				row = { label = data.label, click = data.click, targets = {}, fields = data.fields and {}, byname = {} }
+				bylabel[data.label] = row
+
+				table.insert(rows, row)
+			end
+
+			if data.get then table.insert(row.targets, { ent = ent, get = data.get }) end
+
+			for _, field in ipairs(data.fields or {}) do
+				local name, stripe, get = field[1], field[2], field[3]
+
+				if not row.byname[name] then
+					row.byname[name] = { name = name, stripe = stripe, targets = {} }
+
+					table.insert(row.fields, row.byname[name])
+				end
+
+				table.insert(row.byname[name].targets, { ent = ent, get = get })
+			end
+		end
+	end
+
+	return rows
+end
+
+-- Returns nothing if the entities have different values
+local function CommonValue(targets)
+	local value
+
+	for _, target in ipairs(targets) do
+		if IsValid(target.ent) then
+			local new = target.get()
+
+			if value == nil then
+				value = new
+			elseif isnumber(new) and math.abs(new - value) > 0.005 or not isnumber(new) and new ~= value then
+				return
+			end
+		end
+	end
+
+	return value
+end
+
+local ANGLE_FIELDS = { pitch = "p", yaw = "y", roll = "r" }
+
+local function ScrubValue(name, value, pixels)
+	if name == "cpnum" then return math.max(1, value + math.Round(pixels / 20)) end
+	if ANGLE_FIELDS[name] then return BuildModeSnapAngle(value + pixels) end
+
+	return BuildModeSnapToGrid(value + pixels * (input.IsKeyDown(KEY_LCONTROL) and 0.1 or 1))
+end
+
+local function PreviewProperty(ent, name, value)
+	if not IsValid(ent) or ent.GetEndPos then return end
+
+	if ANGLE_FIELDS[name] then
+		local ang = ent:GetAngles()
+		ang[ANGLE_FIELDS[name]] = value
+
+		ent:SetRenderAngles(ang)
+	elseif name == "x" or name == "y" or name == "z" then
+		local pos = ent:GetPos()
+		pos[name] = value
+
+		ent:SetRenderOrigin(pos)
+	end
+end
+
 local function BuildInspector()
 	local panel = Root()
 	panel:SetWide(S(320))
@@ -572,72 +665,117 @@ local function BuildInspector()
 	local rowH = S(28)
 	local gap = S(6)
 	local lineH = draw.GetFontHeight("BeatrunEditor")
+	local shown, count = {}, 0
 	local title = ""
 
 	panel.Paint = function(self, w, h)
 		local theme = CurrentTheme()
-		local count = table.Count(buildmode_selected)
 
 		PaintDock(self, w, h)
 
 		draw.SimpleText(L("beatrun.buildmode.properties"), "BeatrunEditor", pad, pad, theme.text.muted)
-
-		if IsValid(self.ent) then
-			draw.SimpleText(title, "BeatrunEditor", pad, pad + lineH + gap, theme.text.primary)
-		else
-			draw.SimpleText(L("beatrun.buildmode.selected"):format(count), "BeatrunEditor", pad, pad + lineH + gap, theme.text.muted)
-		end
+		draw.SimpleText(title, "BeatrunEditor", pad, pad + lineH + gap, count > 0 and theme.text.primary or theme.text.muted)
 	end
 
 	local function AddField(row, x, w, data)
-		local name, stripe, get = data[1], data[2], data[3]
+		local name, targets = data.name, data.targets
+		local list = {}
+
+		for i, target in ipairs(targets) do list[i] = target.ent end
 
 		local field = vgui.Create("DButton", row)
 		field:SetText("")
+		field:SetCursor("sizewe")
 		field:SetPos(x, row:GetTall() - rowH)
 		field:SetSize(w, rowH)
 
-		local ent = panel.ent
-
 		field.Paint = function(self, fw, fh)
-			if not IsValid(ent) then return end
+			local value = self.scrubbed or CommonValue(targets)
+			local text = "-"
 
-			local text
+			if value then
+				surface.SetFont("BeatrunEditor")
 
-			surface.SetFont("BeatrunEditor")
-
-			for digits = 2, 0, -1 do
-				text = FormatNumber(get(), digits)
-				if surface.GetTextSize(text) <= fw - S(8) then break end
+				for digits = 2, 0, -1 do
+					text = FormatNumber(value, digits)
+					if surface.GetTextSize(text) <= fw - S(8) then break end
+				end
 			end
 
-			PaintField(self, fw, fh, text, "", stripe)
+			PaintField(self, fw, fh, text, "", data.stripe)
 		end
 
-		field.DoClick = function(self)
-			if not IsValid(ent) then return end
+		local function OpenEditor()
+			local value = CommonValue(targets)
 
-			OpenFieldEditor(self, "", FormatNumber(get()), nil, function(text)
-				local value = tonumber(string.Replace(string.Trim(text), ",", "."))
+			OpenFieldEditor(field, "", value and FormatNumber(value) or "", nil, function(text)
+				local number = tonumber(string.Replace(string.Trim(text), ",", "."))
 
-				if value and IsValid(ent) then SetProperty(ent, name, value) end
+				if number then SetProperty(list, name, number) end
 			end)
+		end
+
+		-- A click opens the text field, dragging changes the number
+		field.OnMousePressed = function(self, code)
+			if code ~= MOUSE_LEFT then return end
+
+			self.pressx = gui.MouseX()
+			self.pressvalue = CommonValue(targets)
+			self:MouseCapture(true)
+		end
+
+		field.Think = function(self)
+			if not self.pressx or not self.pressvalue then return end
+
+			local pixels = gui.MouseX() - self.pressx
+			if not self.scrubbed and math.abs(pixels) < 4 then return end
+
+			self.scrubbed = ScrubValue(name, self.pressvalue, pixels)
+
+			for _, ent in ipairs(list) do PreviewProperty(ent, name, self.scrubbed) end
+		end
+
+		field.OnMouseReleased = function(self)
+			if not self.pressx then return end
+
+			local value = self.scrubbed
+
+			self.pressx, self.scrubbed = nil, nil
+			self:MouseCapture(false)
+
+			if not value then return OpenEditor() end
+
+			SetProperty(list, name, value)
+
+			local previews = {}
+			for _, ent in ipairs(list) do previews[ent] = true end
+
+			BuildModeClearPreview(previews)
 		end
 	end
 
-	local function Fill(ent)
+	local function Fill()
+		local ents = {}
+
 		panel:Clear()
-		panel.ent = ent
+		shown = {}
 
-		if not ent then return end
+		for ent, _ in pairs(buildmode_selected) do
+			if IsValid(ent) then
+				shown[ent] = true
 
-		title = PropertyTitle(ent)
+				table.insert(ents, ent)
+			end
+		end
+
+		count = #ents
+		title = count == 1 and PropertyTitle(ents[1]) or L("beatrun.buildmode.selected"):format(count)
 
 		local width = panel:GetWide() - pad * 2
 		local half = math.floor(width / 2)
 		local top = pad + (lineH + gap) * 2 + gap
 
-		for _, data in ipairs(PropertyRows(ent)) do
+		for _, data in ipairs(InspectorRows(ents)) do
 			-- Three numbers don't fit next to the label
 			local tall = data.fields and #data.fields > 1
 
@@ -665,7 +803,9 @@ local function BuildInspector()
 				button.DoClick = data.click
 
 				button.Paint = function(self, w, h)
-					if IsValid(ent) then PaintField(self, w, h, L(data.get() and "beatrun.buildmode.on" or "beatrun.buildmode.off"), "") end
+					local value = CommonValue(data.targets)
+
+					PaintField(self, w, h, value == nil and "-" or L(value and "beatrun.buildmode.on" or "beatrun.buildmode.off"), "")
 				end
 			end
 
@@ -673,13 +813,21 @@ local function BuildInspector()
 		end
 	end
 
-	panel.Think = function(self)
-		local ent = next(buildmode_selected)
+	panel.Think = function()
+		local now = 0
 
-		-- Numbers make sense only for one entity
-		if not IsValid(ent) or next(buildmode_selected, ent) then ent = nil end
-		if ent ~= self.ent then Fill(ent) end
+		for ent, _ in pairs(buildmode_selected) do
+			if IsValid(ent) then
+				now = now + 1
+
+				if not shown[ent] then return Fill() end
+			end
+		end
+
+		if now ~= count then Fill() end
 	end
+
+	Fill()
 
 	return panel
 end
@@ -705,6 +853,8 @@ local function DrawCursorIcon(w, h, color)
 	surface.SetDrawColor(color)
 	surface.DrawPoly(cursorPoly)
 end
+
+local paletteDrag = false
 
 local function BuildPalette()
 	local panel = Root()
@@ -787,7 +937,14 @@ local function BuildPalette()
 
 		btn.tip = function() return item and item.name or L("beatrun.buildmode.tool.select") end
 
-		btn.DoClick = function() SelectItem(item and item.id or 0) end
+		-- Can be dragged right into the scene, so it doesn't wait for the release
+		btn.OnMousePressed = function(self, code)
+			if code ~= MOUSE_LEFT then return end
+
+			SelectItem(item and item.id or 0)
+
+			paletteDrag = item ~= nil
+		end
 	end
 
 	local function Rebuild()
@@ -881,6 +1038,17 @@ local function BuildPalette()
 	end
 
 	panel.Think = function()
+		if paletteDrag and not input.IsMouseDown(MOUSE_LEFT) then
+			paletteDrag = false
+
+			if not UI.IsCursorOverUI() then
+				buildmodeinputsmouse[MOUSE_LEFT]()
+
+				-- Ziplines still need the second point
+				if not PlaceStartPos then SelectItem(0) end
+			end
+		end
+
 		local count = #(buildmode_placed or {})
 		if count == panel.placedCount then return end
 
@@ -989,7 +1157,7 @@ local function BuildToolbar()
 
 	Place(margin, {
 		Tool("move", "#beatrun.buildmode.action.move", "W", function() buildmodeinputs[KEY_W]() end, { active = function() return BuildModeTool == "move" end }),
-		Tool("rotate", "#beatrun.buildmode.action.rotate", "R", function() BuildModeTool = "rotate" end, { active = function() return BuildModeTool == "rotate" end }),
+		Tool("rotate", "#beatrun.buildmode.action.rotate", "E", function() BuildModeTool = "rotate" end, { active = function() return BuildModeTool == "rotate" end }),
 		Tool("axes", "#beatrun.buildmode.hint.localaxes", "X", function() BuildModeLocalAxes = not BuildModeLocalAxes end, { active = function() return BuildModeLocalAxes end }),
 		false,
 		Tool("grid", "#beatrun.buildmode.action.grid", "N", function() buildmodeinputs[KEY_N]() end, { width = stepW, text = function() return StepText(BuildModeGridSize()) end }),
@@ -1075,10 +1243,11 @@ local HINTS = {
 	},
 	selected = {
 		{ "W", "#beatrun.buildmode.hint.move" },
-		{ "R", "#beatrun.buildmode.hint.rotate" },
+		{ "E", "#beatrun.buildmode.hint.rotate" },
 		{ "X", "#beatrun.buildmode.hint.localaxes" },
 		{ "F", "#beatrun.buildmode.hint.focus" },
 		{ "CTRL+D", "#beatrun.buildmode.hint.copy" },
+		{ "END", "#beatrun.buildmode.hint.drop" },
 		{ "T", "#beatrun.buildmode.hint.highlight" },
 		{ "DEL", "#beatrun.buildmode.hint.delete" },
 		{ "I", "#beatrun.buildmode.hint.toggleai" },
@@ -1088,7 +1257,7 @@ local HINTS = {
 	},
 	idle = {
 		{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.select" },
-		{ "#beatrun.buildmode.key.drag", "#beatrun.buildmode.hint.boxselect" },
+		{ "#beatrun.buildmode.key.drag", "#beatrun.buildmode.hint.dragobject" },
 		{ "#beatrun.buildmode.key.rmbhold", "#beatrun.buildmode.hint.look" },
 		{ "#beatrun.buildmode.key.mmb", "#beatrun.buildmode.hint.flymode" },
 		{ "P", "#beatrun.buildmode.hint.play" },
@@ -1165,6 +1334,7 @@ local HELP = {
 			{ "SPACE CTRL", "#beatrun.buildmode.hint.updown" },
 			{ "SHIFT", "#beatrun.buildmode.hint.fast" },
 			{ "#beatrun.buildmode.key.wheel", "#beatrun.buildmode.hint.flyspeed" },
+			{ "ALT+{rmb}", "#beatrun.buildmode.hint.orbit" },
 			{ "P", "#beatrun.buildmode.hint.play" }
 		}
 	},
@@ -1173,14 +1343,19 @@ local HELP = {
 		keys = {
 			{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.select" },
 			{ "SHIFT+{lmb}", "#beatrun.buildmode.hint.addselect" },
-			{ "#beatrun.buildmode.key.drag", "#beatrun.buildmode.hint.boxselect" },
+			{ "#beatrun.buildmode.key.drag", "#beatrun.buildmode.hint.dragobject" },
+			{ "CTRL+{drag}", "#beatrun.buildmode.hint.boxselect" },
+			{ "CTRL+A", "#beatrun.buildmode.hint.selectall" },
+			{ "#beatrun.buildmode.key.rmbclick", "#beatrun.buildmode.hint.menu" },
 			{ "W", "#beatrun.buildmode.hint.move" },
-			{ "R", "#beatrun.buildmode.hint.rotate" },
+			{ "E", "#beatrun.buildmode.hint.rotate" },
 			{ "CTRL", "#beatrun.buildmode.hint.fine" },
 			{ "X", "#beatrun.buildmode.hint.localaxes" },
 			{ "F", "#beatrun.buildmode.hint.focus" },
 			{ "CTRL+D", "#beatrun.buildmode.hint.copy" },
 			{ "SHIFT+D", "#beatrun.buildmode.hint.copymove" },
+			{ "SHIFT", "#beatrun.buildmode.hint.gizmocopy" },
+			{ "END", "#beatrun.buildmode.hint.drop" },
 			{ "T", "#beatrun.buildmode.hint.highlight" },
 			{ "DEL", "#beatrun.buildmode.hint.delete" },
 			{ "I", "#beatrun.buildmode.hint.toggleai" }
@@ -1234,6 +1409,34 @@ local HELP = {
 		}
 	}
 }
+
+function BuildModeOpenMenu(ent, x, y)
+	if not buildmode_selected[ent] then
+		table.Empty(buildmode_selected)
+
+		buildmode_selected[ent] = true
+	end
+
+	local menu = DermaMenu()
+
+	local function Add(text, key, onClick) menu:AddOption(L(text) .. "  [" .. key .. "]", onClick) end
+
+	Add("#beatrun.buildmode.hint.focus", "F", BuildModeFocus)
+	Add("#beatrun.buildmode.hint.drop", "END", BuildModeDropToFloor)
+
+	if ent ~= playerstart then
+		Add("#beatrun.buildmode.action.copy", "CTRL+D", function() buildmodeinputs[KEY_D](true) end)
+
+		if ent:GetClass() == "prop_physics" then Add("#beatrun.buildmode.action.highlight", "T", buildmodeinputs[KEY_T]) end
+		if ent:IsNPC() then Add("#beatrun.buildmode.hint.toggleai", "I", buildmodeinputs[KEY_I]) end
+
+		Add("#beatrun.buildmode.action.delete", "DEL", buildmodeinputs[KEY_DELETE])
+	end
+
+	UI.StyleMenu(menu, "BeatrunEditor")
+
+	menu:Open(x, y)
+end
 
 function BuildModeToggleHelp()
 	if IsValid(helpPanel) then

@@ -616,6 +616,44 @@ local function MakeTabBar(parent, height)
 	return bar
 end
 
+local function StyleMenu(menu, font)
+	menu.Paint = function(_, w, h)
+		local theme = CurrentTheme()
+
+		surface.SetDrawColor(theme.bg)
+		surface.DrawRect(0, 0, w, h)
+		surface.SetDrawColor(theme.border)
+		surface.DrawOutlinedRect(0, 0, w, h, 1)
+	end
+
+	for _, option in pairs(menu:GetCanvas():GetChildren()) do
+		option:SetFont(font)
+		option:SetTextInset(S(12), 0)
+
+		-- DMenuOption forces a height of 22 in its own PerformLayout
+		option.PerformLayout = function(s, w, h)
+			local contentW = s:GetContentSize()
+
+			s:SetSize(math.max(s:GetParent():GetWide(), contentW + S(24)), S(34))
+
+			DButton.PerformLayout(s, w, h)
+		end
+
+		option.Paint = function(s, w, h)
+			local theme = CurrentTheme()
+
+			s:SetTextColor(s:IsHovered() and theme.accent or theme.text.primary)
+
+			if s:IsHovered() then
+				surface.SetDrawColor(theme.panels.secondary)
+				surface.DrawRect(0, 0, w, h)
+			end
+		end
+	end
+
+	menu:InvalidateLayout(true)
+end
+
 local function MakeComboBox(parent)
 	local combo = vgui.Create("DComboBox", parent)
 	combo:SetFont("BeatrunUI")
@@ -638,41 +676,7 @@ local function MakeComboBox(parent)
 
 		if not IsValid(self.Menu) then return end
 
-		self.Menu.Paint = function(_, w, h)
-			local theme = CurrentTheme()
-
-			surface.SetDrawColor(theme.bg)
-			surface.DrawRect(0, 0, w, h)
-			surface.SetDrawColor(theme.border)
-			surface.DrawOutlinedRect(0, 0, w, h, 1)
-		end
-
-		for _, option in pairs(self.Menu:GetCanvas():GetChildren()) do
-			option:SetFont("BeatrunUI")
-			option:SetTextInset(S(12), 0)
-
-			-- DMenuOption forces a height of 22 in its own PerformLayout
-			option.PerformLayout = function(s, w, h)
-				local contentW = s:GetContentSize()
-
-				s:SetSize(math.max(s:GetParent():GetWide(), contentW + S(24)), S(34))
-
-				DButton.PerformLayout(s, w, h)
-			end
-
-			option.Paint = function(s, w, h)
-				local theme = CurrentTheme()
-
-				s:SetTextColor(s:IsHovered() and theme.accent or theme.text.primary)
-
-				if s:IsHovered() then
-					surface.SetDrawColor(theme.panels.secondary)
-					surface.DrawRect(0, 0, w, h)
-				end
-			end
-		end
-
-		self.Menu:InvalidateLayout(true)
+		StyleMenu(self.Menu, "BeatrunUI")
 	end
 
 	return combo
@@ -785,6 +789,7 @@ BeatrunUI = {
 	MakeTextEntry = MakeTextEntry,
 	MakeScroll = MakeScroll,
 	MakeComboBox = MakeComboBox,
+	StyleMenu = StyleMenu,
 	MakeSlider = MakeSlider,
 	MakeTabBar = MakeTabBar,
 	MakeKeyHint = MakeKeyHint,

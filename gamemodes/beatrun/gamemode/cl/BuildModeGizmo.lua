@@ -21,7 +21,7 @@ local function EntityCenter(ent)
 	return ent:LocalToWorld(ent:OBBCenter())
 end
 
-local function SelectionPivot()
+function BuildModeSelectionPivot()
 	local pivot, count, first = Vector(), 0, nil
 
 	for ent, _ in pairs(buildmode_selected) do
@@ -34,6 +34,8 @@ local function SelectionPivot()
 
 	if count > 0 then return pivot / count, first end
 end
+
+local SelectionPivot = BuildModeSelectionPivot
 
 local function GizmoPlaces()
 	local pivot, first = SelectionPivot()
@@ -162,6 +164,14 @@ function BuildModeGizmoCancel()
 	active = nil
 end
 
+local function AddSelection()
+	for ent, _ in pairs(buildmode_selected) do
+		if IsValid(ent) then active.ents[ent] = { pos = ent:GetPos(), ang = ent:GetAngles() } end
+	end
+
+	if active.part == PART_ALL then active.mins, active.maxs = BuildModePropsBox(active.ents) end
+end
+
 -- Returns true if the click was on the gizmo
 function BuildModeGizmoPress()
 	if not hovered then return false end
@@ -175,6 +185,7 @@ function BuildModeGizmoPress()
 		kind = hovered.kind,
 		axis = hovered.axis,
 		part = hovered.part,
+		copy = hovered.part == PART_ALL and input.IsKeyDown(KEY_LSHIFT),
 		axes = GizmoAxes(first),
 		normal = camang:Forward(),
 		pivot = hovered.pivot,
@@ -191,13 +202,33 @@ function BuildModeGizmoPress()
 		return false
 	end
 
-	for ent, _ in pairs(buildmode_selected) do
-		if IsValid(ent) then active.ents[ent] = { pos = ent:GetPos(), ang = ent:GetAngles() } end
-	end
-
-	if active.part == PART_ALL then active.mins, active.maxs = BuildModePropsBox(active.ents) end
+	AddSelection()
 
 	return true
+end
+
+-- Drags the selection by a point on an object, without the gizmo
+function BuildModeGizmoGrab(point)
+	local campos, _, camang = BuildModeGetCamera()
+	-- From the side the floor plane is almost a line, so it moves across the screen instead
+	local flat = math.abs((point - campos):GetNormalized().z) > 0.3
+
+	active = {
+		kind = flat and "plane" or "center",
+		axis = flat and 3 or nil,
+		part = PART_ALL,
+		copy = input.IsKeyDown(KEY_LSHIFT),
+		axes = worldaxes,
+		normal = camang:Forward(),
+		pivot = point,
+		center = SelectionPivot(),
+		start = point,
+		delta = Vector(),
+		deg = 0,
+		ents = {}
+	}
+
+	AddSelection()
 end
 
 -- Faces of the props nearby are more important than the grid
@@ -252,52 +283,117 @@ local function RotationAxis()
 	return active.kind == "ring" and active.axes[active.axis] or worldaxes[3]
 end
 
-local function FinishDrag()
-	local ents = active.ents
+-- ents is a table of entity = { pos, ang }
+local function ApplyTransform(ents, change)
+	surface.PlaySound("buttonclick.ogg")
 
+	-- The spawn isn't an entity on the server
+	local spawn = ents[playerstart]
+	ents[playerstart] = nil
+
+	if spawn then
+		if not change.copy then
+			local pos, ang = BuildModeTransform(spawn.pos, spawn.ang, change.pivot, change.axis, change.deg, change.delta)
+
+			BuildModeSetSpawn(pos, ang.y)
+		end
+
+		ClearPreview(playerstart)
+	end
+
+	if table.IsEmpty(ents) then return end
+
+	net.Start("BuildMode_Transform")
+		for _, vec in ipairs({ change.pivot, change.axis, change.delta }) do
+			net.WriteFloat(vec.x)
+			net.WriteFloat(vec.y)
+			net.WriteFloat(vec.z)
+		end
+
+		net.WriteFloat(change.deg)
+		net.WriteUInt(change.part, 2)
+		net.WriteBool(change.copy or false)
+		net.WriteUInt(table.Count(ents), 16)
+
+		for ent, _ in pairs(ents) do net.WriteEntity(ent) end
+	net.SendToServer()
+
+	BuildModeClearPreview(ents)
+end
+
+local function FinishDrag()
 	if active.deg == 0 and active.delta:IsZero() then
 		BuildModeGizmoCancel()
 
 		return
 	end
 
-	surface.PlaySound("buttonclick.ogg")
-
-	-- The spawn isn't an entity on the server
-	local spawn = ents[playerstart]
-
-	if spawn then
-		local pos, ang = BuildModeTransform(spawn.pos, spawn.ang, active.pivot, RotationAxis(), active.deg, active.delta)
-
-		BuildModeSetSpawn(pos, ang.y)
-		ClearPreview(playerstart)
-
-		ents[playerstart] = nil
-	end
-
-	if table.IsEmpty(ents) then
-		active = nil
-
-		return
-	end
-
-	net.Start("BuildMode_Transform")
-		for _, vec in ipairs({ active.pivot, RotationAxis(), active.delta }) do
-			net.WriteFloat(vec.x)
-			net.WriteFloat(vec.y)
-			net.WriteFloat(vec.z)
-		end
-
-		net.WriteFloat(active.deg)
-		net.WriteUInt(active.part, 2)
-		net.WriteUInt(table.Count(ents), 16)
-
-		for ent, _ in pairs(ents) do net.WriteEntity(ent) end
-	net.SendToServer()
+	ApplyTransform(active.ents, {
+		pivot = active.pivot,
+		axis = RotationAxis(),
+		delta = active.delta,
+		deg = active.deg,
+		part = active.part,
+		copy = active.copy
+	})
 
 	active = nil
+end
 
-	BuildModeClearPreview(ents)
+local function FloorDistance(ent)
+	local pos = ent:GetPos()
+	local mins, maxs = pos - Vector(8, 8, 0), pos + Vector(8, 8, 0)
+
+	if ent:GetClass() == "prop_physics" then
+		mins, maxs = BuildModeWorldBox(pos, ent:GetAngles(), ent:GetRenderBounds())
+	elseif ent:GetClass() ~= "tt_cp" and not ent:IsNPC() and ent ~= playerstart then
+		mins, maxs = ent:GetRotatedAABB(ent:OBBMins(), ent:OBBMaxs())
+		mins, maxs = mins + pos, maxs + pos
+	end
+
+	local half = (maxs - mins) * 0.5
+	half.z = 0
+
+	-- A bit smaller, so walls and blocks next to it don't count
+	local start = Vector(mins.x + half.x, mins.y + half.y, mins.z + 0.5)
+	local size = Vector(math.max(half.x - 0.5, 0), math.max(half.y - 0.5, 0), 0)
+
+	local tr = util.TraceHull({
+		start = start,
+		endpos = start - Vector(0, 0, 32768),
+		mins = -size,
+		maxs = size,
+		mask = MASK_SOLID,
+		filter = function(hit) return not buildmode_selected[hit] and not hit:IsPlayer() and not buildmode_ents[hit:GetClass()] end
+	})
+
+	if tr.StartSolid then return 0 end
+	if tr.Hit and not tr.HitSky then return math.max(mins.z - tr.HitPos.z, 0) end
+end
+
+local nextdrop = 0
+
+-- The selection falls as one piece
+function BuildModeDropToFloor()
+	-- A second press before the server answers would drop it through the floor
+	if CurTime() < nextdrop then return end
+
+	local ents, distance = {}, nil
+
+	for ent, _ in pairs(buildmode_selected) do
+		if IsValid(ent) then
+			ents[ent] = { pos = ent:GetPos(), ang = ent:GetAngles() }
+
+			local floor = not ent.GetEndPos and FloorDistance(ent)
+			if floor then distance = math.min(distance or floor, floor) end
+		end
+	end
+
+	if not distance or distance < 0.1 then return end
+
+	nextdrop = CurTime() + 0.3 + LocalPlayer():Ping() / 1000
+
+	ApplyTransform(ents, { pivot = Vector(), axis = worldaxes[3], delta = Vector(0, 0, -distance), deg = 0, part = PART_ALL })
 end
 
 local function DrawAxis(pivot, axis, size, color)
@@ -389,7 +485,7 @@ function BuildModeGizmo(depth, skybox, skybox3d)
 	render.SetColorMaterialIgnoreZ()
 
 	if active then
-		local pivot = active.pivot + active.delta
+		local pivot = (active.center or active.pivot) + active.delta
 
 		DrawGizmo(pivot, active.axes, GizmoSize(pivot), active)
 

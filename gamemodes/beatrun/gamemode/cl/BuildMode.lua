@@ -7,6 +7,9 @@ local camspeed = 600
 local flymode = false
 local camcontrol = false
 local playing = false
+local orbitpivot = nil
+local pressedui = false
+local pressed = nil
 
 local function CameraFOV()
 	return GetConVar("Beatrun_FOV"):GetInt()
@@ -37,7 +40,7 @@ local cpmins, cpmaxs = Vector(-24, -24, 0), Vector(24, 24, 48)
 -- Traces miss thin ziplines and hit huge checkpoints, so course entities are checked by their boxes
 local spawnmins, spawnmaxs = Vector(-16, -16, 0), Vector(16, 16, 72)
 
-local function PickEntity()
+local function PickEntity(silent)
 	local dir = CursorVector() * 100000
 
 	local tr = util.TraceLine({
@@ -64,12 +67,12 @@ local function PickEntity()
 	end
 
 	local _, _, fraction = util.IntersectRayWithOBB(campos, dir, Course_StartPos, angle_zero, spawnmins, spawnmaxs)
-	if fraction and fraction > 0 and fraction < closest then picked = playerstart end
+	if fraction and fraction > 0 and fraction < closest then picked, closest = playerstart, fraction end
 
 	local owner = picked and BuildModeTakenBy(picked)
-	if not owner then return picked end
+	if not owner then return picked, campos + dir * closest end
 
-	BuildModeNotifyTaken(owner)
+	if not silent then BuildModeNotifyTaken(owner) end
 end
 
 PlaceStartPos = nil
@@ -673,6 +676,8 @@ net.Receive("BuildMode_Duplicate", function()
 
 	-- The copies themselves can come later than this message
 	timer.Simple(0.15, function()
+		LoadCheckpoints()
+
 		if not BuildMode or dragging or BuildModeGizmoActive() then return end
 
 		table.Empty(buildmode_selected)
@@ -683,6 +688,8 @@ net.Receive("BuildMode_Duplicate", function()
 		end
 
 		if grabcopies then StartGrab() end
+
+		grabcopies = false
 	end)
 end)
 
@@ -690,9 +697,22 @@ buildmodeinputs = {
 	[KEY_W] = function()
 		if not camcontrol then BuildModeTool = "move" end
 	end,
+	[KEY_E] = function()
+		if not camcontrol and BuildModeIndex == 0 then BuildModeTool = "rotate" end
+	end,
+	[KEY_A] = function()
+		if camcontrol or dragging or not input.IsKeyDown(KEY_LCONTROL) then return end
+
+		for _, ent in ipairs(buildmode_placed) do
+			if IsValid(ent) and not ent:GetNW2Bool("BRProtected") and not BuildModeTakenBy(ent) then buildmode_selected[ent] = true end
+		end
+	end,
+	[KEY_END] = function()
+		if not dragging then BuildModeDropToFloor() end
+	end,
 	[KEY_R] = function()
 		if not dragging then
-			if BuildModeIndex ~= 0 then BuildModeAngle:Set(angle_zero) else BuildModeTool = "rotate" end
+			if BuildModeIndex ~= 0 then BuildModeAngle:Set(angle_zero) end
 
 			return
 		end
@@ -934,6 +954,8 @@ buildmodeinputsmouse = {
 		flymode = not flymode
 	end,
 	[MOUSE_LEFT] = function()
+		CloseDermaMenus()
+
 		if BuildModeGizmoPress() then return end
 
 		if BuildModeSpawnable(BuildModeIndex) then
@@ -1035,12 +1057,16 @@ buildmodeinputsmouse = {
 		end
 
 		if BuildModeIndex == 0 and not camcontrol then
-			local ent = PickEntity()
+			local ent, point = PickEntity()
+			local shift = input.IsKeyDown(KEY_LSHIFT)
 
-			if not input.IsKeyDown(KEY_LSHIFT) then
-				table.Empty(buildmode_selected)
-			end
+			-- Ctrl starts a box even on top of an object
+			if ent and not input.IsKeyDown(KEY_LCONTROL) then pressed = { ent = ent, point = point, x = mousex, y = mousey } end
 
+			-- With Shift or on a selected object it isn't clear yet if it's a click or a drag
+			if pressed and (shift or buildmode_selected[ent]) then return end
+
+			if not shift then table.Empty(buildmode_selected) end
 			if ent then buildmode_selected[ent] = not buildmode_selected[ent] or nil end
 		end
 	end,
@@ -1132,8 +1158,15 @@ end
 -- Turns the camera instead of the player
 function BuildModeMouse(cmd, x, y)
 	if camcontrol and not vgui.CursorVisible() then
+		local offset = orbitpivot and WorldToLocal(orbitpivot, angle_zero, campos, camang)
+
 		camang.p = math.Clamp(camang.p + y * GetConVar("m_pitch"):GetFloat(), -89, 89)
 		camang.y = math.NormalizeAngle(camang.y - x * GetConVar("m_yaw"):GetFloat())
+
+		if offset then
+			offset:Rotate(camang)
+			campos:Set(orbitpivot - offset)
+		end
 	end
 
 	return true
@@ -1183,8 +1216,34 @@ end)
 
 local dragorigin = nil
 
+local function CheckObjectDrag()
+	local ent = pressed.ent
+
+	if not IsValid(ent) or camcontrol or dragging or BuildModeIndex ~= 0 then
+		pressed = nil
+	elseif not mousedown then
+		pressed = nil
+
+		if input.IsKeyDown(KEY_LSHIFT) then
+			buildmode_selected[ent] = not buildmode_selected[ent] or nil
+		else
+			table.Empty(buildmode_selected)
+
+			buildmode_selected[ent] = true
+		end
+	elseif math.abs(pressed.x - mousex) > 5 or math.abs(pressed.y - mousey) > 5 then
+		buildmode_selected[ent] = true
+
+		BuildModeGizmoGrab(pressed.point)
+
+		pressed = nil
+	end
+end
+
 function BuildModeDrag()
-	if not mousedown or camcontrol or BuildModeGizmoActive() then
+	if pressed then CheckObjectDrag() end
+
+	if not mousedown or pressed or pressedui or camcontrol or BuildModeIndex ~= 0 or BuildModeGizmoActive() then
 		dragstarty = mousey
 		dragstartx = mousex
 	elseif math.abs(dragstartx - mousex) > 5 and not dragging then
@@ -1354,27 +1413,54 @@ function BuildModeHUDPaint()
 end
 
 local rmbWasDown, rmbPressedAt, rmbPressedAng = false, 0, Angle()
+local rmbent, rmbx, rmby
 
-local function CheckSecondPointCancel()
+-- The right button turns the camera, a quick click is something else
+local function CheckRightClick()
 	local down = input.IsMouseDown(MOUSE_RIGHT)
 
 	if down and not rmbWasDown then
 		rmbPressedAt = CurTime()
 		rmbPressedAng = Angle(camang)
-	elseif not down and rmbWasDown and PlaceStartPos then
+		rmbx, rmby = mousex, mousey
+		rmbent = nil
+
+		if not BeatrunUI.IsCursorOverUI() then CloseDermaMenus() end
+
+		if BuildModeIndex == 0 and not flymode and not dragging and not BuildModeGizmoActive() and not BeatrunUI.IsCursorOverUI() then
+			-- The cursor still points at the entity, but the camera has already taken the mouse
+			camcontrol = false
+			rmbent = PickEntity(true)
+			camcontrol = true
+		end
+	elseif not down and rmbWasDown then
 		local quick = CurTime() - rmbPressedAt < 0.25
 		local turned = math.abs(math.AngleDifference(camang.y, rmbPressedAng.y)) + math.abs(math.AngleDifference(camang.p, rmbPressedAng.p))
 
 		if quick and turned < 3 then
-			PlaceStartPos = nil
-			PlaceEndPos = nil
-			PlaceAxisLock = 0
+			if PlaceStartPos then
+				PlaceStartPos = nil
+				PlaceEndPos = nil
+				PlaceAxisLock = 0
 
-			surface.PlaySound("buttonclickrelease.wav")
+				surface.PlaySound("buttonclickrelease.wav")
+			elseif IsValid(rmbent) then
+				input.SetCursorPos(rmbx, rmby)
+
+				BuildModeOpenMenu(rmbent, rmbx, rmby)
+			end
 		end
 	end
 
 	rmbWasDown = down
+end
+
+local function CheckOrbit()
+	if not input.IsMouseDown(MOUSE_RIGHT) then
+		orbitpivot = nil
+	elseif not rmbWasDown and input.IsKeyDown(KEY_LALT) and BuildModeIndex == 0 and not flymode and not dragging and not BuildModeGizmoActive() and not BeatrunUI.IsCursorOverUI() then
+		orbitpivot = BuildModeSelectionPivot() or CursorTrace().HitPos
+	end
 end
 
 function BuildModeCommand(ply, ucmd)
@@ -1386,6 +1472,8 @@ function BuildModeCommand(ply, ucmd)
 
 	if gui.IsGameUIVisible() then return end
 
+	CheckOrbit()
+
 	camcontrol = flymode or input.IsMouseDown(MOUSE_RIGHT)
 
 	local newx, newy = input.GetCursorPos()
@@ -1395,10 +1483,14 @@ function BuildModeCommand(ply, ucmd)
 
 	gui.EnableScreenClicker(not camcontrol)
 
-	usedown = input.IsKeyDown(KEY_E)
+	usedown = input.IsKeyDown(KEY_E) and BuildModeIndex ~= 0
+	if input.IsMouseDown(MOUSE_LEFT) and not mousedown then pressedui = BeatrunUI.IsCursorOverUI() end
+
 	mousedown = input.IsMouseDown(MOUSE_LEFT)
 
-	CheckSecondPointCancel()
+	CheckRightClick()
+
+	if orbitpivot then return end
 
 	if BuildModeGizmoActive() then
 		if input.WasMousePressed(MOUSE_RIGHT) then BuildModeGizmoCancel() end
