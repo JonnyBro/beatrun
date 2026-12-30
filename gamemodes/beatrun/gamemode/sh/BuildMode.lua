@@ -262,6 +262,11 @@ local function IsCourseAng(v)
 	return isangle(v) and IsCourseCoords(v)
 end
 
+-- NaN fails both comparisons. Ladders are saved 75 units shorter, so short ones are negative
+local function IsCourseLength(v)
+	return isnumber(v) and v > -75 and v <= COURSE_MAX_COORD
+end
+
 local function CourseList(v, max, what)
 	if v == nil then return {} end
 	if not istable(v) then return nil, what .. " is not a list" end
@@ -294,8 +299,8 @@ end
 local courseentfields = {
 	br_zipline = { StartPos = IsCoursePos, EndPos = IsCoursePos },
 	br_swingrope = { StartPos = IsCoursePos, EndPos = IsCoursePos },
-	br_ladder = { LadderHeight = isnumber },
-	br_balance = { BalanceLength = isnumber }
+	br_ladder = { LadderHeight = IsCourseLength },
+	br_balance = { BalanceLength = IsCourseLength }
 }
 
 local function ValidateCourseEntity(v)
