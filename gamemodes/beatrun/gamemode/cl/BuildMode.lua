@@ -645,8 +645,12 @@ function LoadCourse(filename, edit)
 	Beatrun_SendCourseChunks("BuildMode_ReadCourse", save)
 end
 
-function LoadCourseRaw(data)
+function LoadCourseRaw(data, edit)
 	if not data or not IsCourseLoadable(data) then return false end
+
+	net.Start("BuildMode_EditCourse")
+		net.WriteBool(edit or false)
+	net.SendToServer()
 
 	Beatrun_SendCourseChunks("BuildMode_ReadCourse", data)
 

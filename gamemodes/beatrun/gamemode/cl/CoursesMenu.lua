@@ -267,6 +267,28 @@ local function WrapText(text, font, width)
 	return lines
 end
 
+local function UrlEncode(str)
+	return string.gsub(str, "[^%w%-_%.~]", function(c) return string.format("%%%02X", string.byte(c)) end)
+end
+
+local function UpdateOnlineCourse(path, code)
+	local raw = file.Read(path, "DATA")
+	local _, id = Beatrun_DecodeCourse(raw and (util.Decompress(raw) or raw))
+
+	local function Ask()
+		OpenConfirmPopup("#beatrun.coursesmenu.save.updateconfirm.title", L("beatrun.coursesmenu.save.updateconfirm"):format(code), function() UploadCourseFile(path, code) end, true, 220)
+	end
+
+	http.Fetch(SiteUrl() .. "/api/courses/info/" .. UrlEncode(code), function(body)
+		local res = util.JSONToTable(body or "")
+		local crc = res and istable(res.data) and res.data.crc
+
+		if crc and tostring(crc) == id then return UploadCourseFile(path, code) end
+
+		Ask()
+	end, Ask)
+end
+
 local function ShowCourseSaveMenu(data, warnings)
 	local frame = CreatePopup("#beatrun.coursesmenu.localpage.savecourse", 460, 400)
 	local hasKey = GetToken() ~= nil
@@ -422,7 +444,7 @@ local function ShowCourseSaveMenu(data, warnings)
 			if IsValid(LocalPanel) then BuildLocalPage() end
 
 			if updateCode then
-				OpenConfirmPopup("#beatrun.coursesmenu.save.updateconfirm.title", L("beatrun.coursesmenu.save.updateconfirm"):format(updateCode), function() UploadCourseFile(path, updateCode) end, true, 220)
+				UpdateOnlineCourse(path, updateCode)
 			elseif upload then
 				UploadCourseFile(path)
 			end
@@ -590,7 +612,7 @@ local function FetchAndSaveCourse(course)
 	end, headers)
 end
 
-local function FetchAndStartCourse(code)
+local function FetchAndStartCourse(code, edit)
 	local headers = {
 		code = code,
 		format = "2"
@@ -613,7 +635,7 @@ local function FetchAndStartCourse(code)
 		end
 
 		local data = util.Base64Decode(body)
-		if not LoadCourseRaw(data) then return end
+		if not LoadCourseRaw(data, edit) then return end
 
 		databaseCourseCode = code
 		localCourseFile = nil
@@ -704,7 +726,7 @@ function UploadCourseFile(course, updateCode)
 	end, headers)
 end
 
-local function StartOnlineCourse(v)
+local function StartOnlineCourse(v, edit)
 	if v.workshopId and not steamworks.IsSubscribed(v.workshopId) then
 		local frame = CreatePopup("#beatrun.coursesmenu.onlinepage.start", 560, 220)
 
@@ -721,7 +743,7 @@ local function StartOnlineCourse(v)
 				text = "#beatrun.coursesmenu.onlinepage.iknowwhatimdoing",
 				style = "danger",
 				onClick = function()
-					FetchAndStartCourse(v.code)
+					FetchAndStartCourse(v.code, edit)
 
 					ClosePopup()
 
@@ -735,7 +757,7 @@ local function StartOnlineCourse(v)
 		return
 	end
 
-	FetchAndStartCourse(v.code)
+	FetchAndStartCourse(v.code, edit)
 
 	if IsValid(Frame) then Frame:Close() end
 end
@@ -776,10 +798,6 @@ local function ToMenuCourse(data)
 			username = author.username or author.steamId
 		}
 	}
-end
-
-local function UrlEncode(str)
-	return string.gsub(str, "[^%w%-_%.~]", function(c) return string.format("%%%02X", string.byte(c)) end)
 end
 
 local function GetRunSettings()
@@ -1550,14 +1568,14 @@ local function BuildProfileCourses(scroll, myCourses)
 		local isOtherMap = v.mapName ~= currentMap
 		local row = MakeRow(scroll, 64)
 
-		MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function()
-			if isOtherMap then
-				OpenConfirmPopup("#beatrun.coursesmenu.onlinepage.start", "#beatrun.coursesmenu.codepage.wrongmap.confirm", function() StartOnlineCourse(v) end)
-				return
-			end
+		local function Start(edit)
+			if not isOtherMap then return StartOnlineCourse(v, edit) end
 
-			StartOnlineCourse(v)
-		end)
+			OpenConfirmPopup("#beatrun.coursesmenu.onlinepage.start", "#beatrun.coursesmenu.codepage.wrongmap.confirm", function() StartOnlineCourse(v, edit) end)
+		end
+
+		MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function() Start() end)
+		MakeRowButton(row, "#beatrun.coursesmenu.edit", "secondary", function() Start(true) end):SetEnabled(LocalPlayer():IsSuperAdmin())
 
 		local name = MakeLabel(row, v.name, "BeatrunUI")
 		name:Dock(TOP)
