@@ -8,6 +8,7 @@ local color_slower = Color(255, 0, 0)
 local color_muted = Color(200, 200, 200)
 
 local result
+local keyheld = true
 
 local function TimeText(time)
 	return string.FormattedTime(time, "%02i:%02i:%03i")
@@ -50,6 +51,8 @@ hook.Add("BeatrunFinish", "FinishScreen", function(time, splits, best, besttime)
 		count = #splits,
 		hideat = CurTime() + SHOW_TIME
 	}
+
+	keyheld = true
 end)
 
 local function Hints()
@@ -57,6 +60,19 @@ local function Hints()
 	if not LocalPlayer():UsingRH() then return hints end
 
 	return "[" .. string.upper(input.LookupBinding("+reload") or "R") .. "] " .. L("beatrun.finish.restart") .. "   " .. hints
+end
+
+-- Polled: the client gets no PlayerButtonDown in singleplayer
+local function CheckFreeplayKey()
+	local down = input.IsKeyDown(KEY_BACKSPACE)
+	local pressed = down and not keyheld
+
+	keyheld = down
+
+	if not pressed or gui.IsGameUIVisible() or gui.IsConsoleVisible() or LocalPlayer():IsTyping() or IsValid(vgui.GetKeyboardFocus()) then return end
+
+	net.Start("Course_Stop")
+	net.SendToServer()
 end
 
 hook.Add("HUDPaint", "FinishScreen", function()
@@ -70,10 +86,13 @@ hook.Add("HUDPaint", "FinishScreen", function()
 
 	if BuildMode or BeatrunUI.IsLargeWindowOpen() or GetConVar("Beatrun_HUDHidden"):GetInt() > 1 then return end
 
+	local canStop = LocalPlayer():IsSuperAdmin()
+	if canStop then CheckFreeplayKey() end
+
 	local pad, rowH = S(14), S(28)
 	local trimmed = #result.rows < result.count
 	local w = S(460)
-	local h = pad * 2 + rowH * (#result.rows + 3 + (trimmed and 1 or 0))
+	local h = pad * 2 + rowH * (#result.rows + 3 + (trimmed and 1 or 0) + (canStop and 1 or 0))
 	local x, y = (ScrW() - w) / 2, ScrH() * 0.36
 	local rowY = y + pad + rowH / 2
 
@@ -110,6 +129,7 @@ hook.Add("HUDPaint", "FinishScreen", function()
 
 	Row(L("beatrun.finish.total"), result.time, result.best, color_white)
 	Line(Hints(), color_muted)
+	if canStop then Line("[BACKSPACE] " .. L("beatrun.coursesmenu.localpage.freeplay"), color_muted) end
 
 	surface.SetAlphaMultiplier(1)
 end)
