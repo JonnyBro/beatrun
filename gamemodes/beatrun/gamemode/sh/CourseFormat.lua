@@ -167,13 +167,31 @@ local function ValidateCourseList(src, validate, course)
 	return out
 end
 
--- A course is an array: old courses must keep loading, so new fields go only to the end.
--- speed is 0 without a limit, spawnables are vehicles and NPCs
-function Beatrun_PackCourse(course)
-	return { course.props, course.cps, course.pos, course.ang, course.name, course.entities, course.speed, course.spawnables }
+-- Course_ID is the CRC of the string inside only, so times and records survive a new name.
+-- An old course goes inside as it is and keeps its ID too
+local COURSE_VERSION = 2
+
+function Beatrun_EncodeCourse(course, inner)
+	inner = inner or util.TableToJSON({
+		props = course.props,
+		cps = course.cps,
+		pos = course.pos,
+		ang = course.ang,
+		entities = course.entities,
+		speed = course.speed,
+		spawnables = course.spawnables
+	})
+
+	return util.TableToJSON({
+		version = COURSE_VERSION,
+		name = course.name,
+		map = course.map,
+		mapversion = course.mapversion,
+		course = inner
+	})
 end
 
--- Only names the fields, Beatrun_ValidateCourse checks them
+-- The first version of the format is an array. speed is 0 without a limit, spawnables are vehicles and NPCs
 function Beatrun_UnpackCourse(data)
 	if not istable(data) then return end
 
@@ -225,6 +243,9 @@ function Beatrun_ValidateCourse(raw)
 	speed = speed > 0 and math.Clamp(math.floor(speed), 325, 1000) or 0
 
 	local course = {
+		version = raw.version,
+		map = isstring(raw.map) and raw.map ~= "" and #raw.map <= 64 and raw.map or nil,
+		mapversion = isnumber(raw.mapversion) and raw.mapversion or nil,
 		pos = raw.pos,
 		ang = math.NormalizeAngle(ang),
 		name = isstring(raw.name) and string.sub(raw.name, 1, 128) or "",
@@ -261,13 +282,47 @@ function Beatrun_ParseCourse(json)
 	return util.JSONToTable(json, true)
 end
 
+function Beatrun_DecodeCourse(json)
+	local data = Beatrun_ParseCourse(json)
+	if not istable(data) then return nil, "not a course" end
+
+	local raw = data
+	local inner = json
+
+	if data.version ~= nil then
+		if data.version ~= COURSE_VERSION then return nil, "it was made in a newer version of Beatrun" end
+
+		inner = data.course
+		raw = Beatrun_ParseCourse(inner)
+
+		if not istable(raw) then return nil, "not a course" end
+	end
+
+	-- Only the old array has a list of props under 1
+	if raw.props == nil then raw = Beatrun_UnpackCourse(raw) end
+
+	raw.version = data.version or 1
+	raw.inner = inner
+
+	if data.version then
+		raw.name = data.name
+		raw.map = data.map
+		raw.mapversion = data.mapversion
+	end
+
+	return raw, util.CRC(inner)
+end
+
 -- A course file as it's saved on disk or sent by the database: LZMA or plain JSON
 function Beatrun_CheckCourseData(data)
 	if not isstring(data) then return nil, "no data" end
 
 	local json = util.Decompress(data, COURSE_MAX_SIZE) or data
 
-	return Beatrun_ValidateCourse(Beatrun_UnpackCourse(Beatrun_ParseCourse(json)))
+	local raw, err = Beatrun_DecodeCourse(json)
+	if not raw then return nil, err end
+
+	return Beatrun_ValidateCourse(raw)
 end
 
 -- Sends to the server if there is no ply

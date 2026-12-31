@@ -595,7 +595,7 @@ function BuildModeSaveState()
 end
 
 local function CheckCourse(json)
-	local save = Beatrun_UnpackCourse(Beatrun_ParseCourse(json))
+	local save = Beatrun_DecodeCourse(json)
 	local course, err = Beatrun_ValidateCourse(save)
 
 	if not course then return print("[BR] This course won't load: " .. err) end

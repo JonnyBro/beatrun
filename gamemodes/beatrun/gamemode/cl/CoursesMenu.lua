@@ -28,7 +28,9 @@ local courseCodes = {}
 
 local function RememberCourseCode(code, raw)
 	local json = raw and (util.Decompress(raw) or raw)
-	if code and json then courseCodes[util.CRC(json)] = code end
+	local course, id = Beatrun_DecodeCourse(json)
+
+	if code and course then courseCodes[id] = code end
 end
 
 -- One token per domain, so pointing Beatrun_Domain somewhere else never sends the token of the real database there
@@ -337,7 +339,7 @@ local function ShowCourseSaveMenu(data, warnings)
 	for _, filename in ipairs(file.Find(localDir .. "*.txt", "DATA") or {}) do
 		local raw = file.Read(localDir .. filename, "DATA")
 		local json = raw and (util.Decompress(raw) or raw)
-		local course = Beatrun_UnpackCourse(Beatrun_ParseCourse(json))
+		local course = Beatrun_DecodeCourse(json)
 
 		if course and isstring(course.name) then localNames[filename] = string.lower(string.Trim(course.name)) end
 	end
@@ -503,7 +505,7 @@ local function ShowCourseSaveMenu(data, warnings)
 end
 
 local function OpenCourseSaveMenu()
-	RequestCourse("", 0, function(json, warnings) ShowCourseSaveMenu(Beatrun_UnpackCourse(Beatrun_ParseCourse(json)), warnings) end)
+	RequestCourse("", 0, function(json, warnings) ShowCourseSaveMenu(Beatrun_DecodeCourse(json), warnings) end)
 end
 
 function OpenConfirmPopup(title, message, onConfirm, danger, height)
@@ -540,8 +542,10 @@ local function SaveCourseToFile(mapName, code, data)
 end
 
 local function FetchAndSaveCourse(course)
+	-- Without format the site thinks it's an old version of the game
 	local headers = {
-		code = course.code
+		code = course.code,
+		format = "2"
 	}
 
 	http.Fetch(SiteUrl() .. "/api/courses/download", function(body, _, _, code)
@@ -588,7 +592,8 @@ end
 
 local function FetchAndStartCourse(code)
 	local headers = {
-		code = code
+		code = code,
+		format = "2"
 	}
 
 	http.Fetch(SiteUrl() .. "/api/courses/download", function(body, _, _, status)
@@ -1075,12 +1080,37 @@ local function CopyCodeLink(parent, code, font)
 end
 
 -- Local courses
+local function MoveCourseFile(path, mapName, filename)
+	local newPath, dir = CourseFilePath(mapName, string.StripExtension(filename))
+
+	if newPath then file.CreateDir(dir) end
+
+	if not newPath or file.Exists(newPath, "DATA") or not file.Rename(path, newPath) then
+		return BeatrunUI.Notify("#beatrun.coursesmenu.move.failed", NOTIFY_ERROR, 5)
+	end
+
+	BeatrunUI.Notify(L("beatrun.coursesmenu.move.success"):format(newPath), NOTIFY_GENERIC, 6)
+	BuildLocalPage()
+end
+
+local function ConvertCourseFile(path, course)
+	local json = Beatrun_EncodeCourse({ name = course.name, map = currentMap }, course.inner)
+
+	if not file.Write(path, util.Compress(json)) then
+		return BeatrunUI.Notify("#beatrun.coursesmenu.notification.save.failed", NOTIFY_ERROR, 5)
+	end
+
+	BeatrunUI.Notify("#beatrun.coursesmenu.convert.success", NOTIFY_GENERIC, 5)
+	BuildLocalPage()
+end
+
 local function AddLocalCourses(scroll, path, files, isAutosave)
 	for _, filename in ipairs(files) do
 		local raw = file.Read(path .. filename, "DATA")
 		local data = raw and (util.Decompress(raw) or raw)
-		local course = Beatrun_UnpackCourse(Beatrun_ParseCourse(data))
+		local course = Beatrun_DecodeCourse(data)
 		local isReadable = course ~= nil and isstring(course.name)
+		local otherMap = isReadable and isstring(course.map) and string.lower(course.map) ~= string.lower(currentMap) and course.map or nil
 		local row = MakeRow(scroll, 64)
 		local canLoad = isReadable and LocalPlayer():IsSuperAdmin()
 
@@ -1097,12 +1127,24 @@ local function AddLocalCourses(scroll, path, files, isAutosave)
 			if IsValid(Frame) then Frame:Close() end
 		end
 
-		MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function() Load() end):SetEnabled(canLoad)
-		MakeRowButton(row, "#beatrun.coursesmenu.edit", "secondary", function() Load(true) end):SetEnabled(canLoad)
+		local function AskLoad(edit)
+			if not otherMap then return Load(edit) end
 
-		if not isAutosave then
+			OpenConfirmPopup("#beatrun.coursesmenu.onlinepage.start", "#beatrun.coursesmenu.codepage.wrongmap.confirm", function() Load(edit) end)
+		end
+
+		MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function() AskLoad() end):SetEnabled(canLoad)
+		MakeRowButton(row, "#beatrun.coursesmenu.edit", "secondary", function() AskLoad(true) end):SetEnabled(canLoad)
+
+		if otherMap and not isAutosave then
+			MakeRowButton(row, "#beatrun.coursesmenu.move", "secondary", function() MoveCourseFile(path .. filename, otherMap, filename) end)
+		elseif not isAutosave then
 			local uploadBtn = MakeRowButton(row, "#beatrun.coursesmenu.upload", "secondary", function() OpenConfirmPopup("#beatrun.coursesmenu.upload", "#beatrun.coursesmenu.upload.confirm", function() UploadCourseFile(path .. filename) end) end)
 			uploadBtn:SetEnabled(isReadable)
+
+			if isReadable and course.version == 1 then
+				MakeRowButton(row, "#beatrun.coursesmenu.convert", "secondary", function() OpenConfirmPopup("#beatrun.coursesmenu.convert", "#beatrun.coursesmenu.convert.confirm", function() ConvertCourseFile(path .. filename, course) end) end)
+			end
 		end
 
 		MakeRowButton(row, "#beatrun.coursesmenu.delete", "danger", function() OpenConfirmPopup("#beatrun.coursesmenu.delete", "#beatrun.coursesmenu.delete.confirm", function() if file.Delete(path .. filename, "DATA") ~= false then (isAutosave and BuildAutosavePage or BuildLocalPage)() end end, true) end)
@@ -1112,6 +1154,11 @@ local function AddLocalCourses(scroll, path, files, isAutosave)
 
 		local id = MakeLabel(row, isAutosave and os.date("%Y-%m-%d %H:%M", tonumber(string.match(filename, "%d+"))) or string.upper(string.StripExtension(filename)), "BeatrunUISmall", CurrentTheme().text.muted)
 		id:Dock(TOP)
+
+		if otherMap then
+			id:SetText(L("beatrun.coursesmenu.codepage.wrongmap"):format(otherMap, currentMap))
+			id:SetTextColor(CurrentTheme().buttons.danger.t)
+		end
 	end
 end
 

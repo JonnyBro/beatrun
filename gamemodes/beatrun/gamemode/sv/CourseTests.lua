@@ -93,11 +93,42 @@ local tests = {
 
 		return course and course.dropped == 0 and #course.props == 1 and #course.cps == 1 and #course.entities == 1 and course.pos == pos
 	end },
-	{ "saving again keeps the course ID", function()
-		local course = Course({ { model = 1, pos = pos, ang = ang } }, { pos }, { Ladder(50) })
+	{ "new course survives saving", function()
+		local json = Beatrun_EncodeCourse({
+			name = "New",
+			map = "gm_construct",
+			mapversion = 5,
+			props = { { model = 1, pos = pos, ang = ang } },
+			cps = { pos },
+			pos = pos,
+			ang = 90,
+			entities = { Ladder(50) },
+			speed = 400,
+			spawnables = {}
+		})
+		local course = Beatrun_CheckCourseData(util.Compress(json))
 
-		return util.TableToJSON(Beatrun_PackCourse(Beatrun_UnpackCourse(course))) == util.TableToJSON(course)
+		return course.dropped == 0 and course.name == "New" and course.map == "gm_construct" and course.mapversion == 5 and course.version == 2
+			and #course.props == 1 and #course.cps == 1 and #course.entities == 1 and course.pos == pos and course.ang == 90 and course.speed == 400
 	end },
+	{ "old course keeps its ID and content after an update", function()
+		local old, id = Beatrun_DecodeCourse(OLD_COURSE)
+		local new, newid = Beatrun_DecodeCourse(Beatrun_EncodeCourse({ name = "Renamed", map = "gm_construct" }, old.inner))
+		local course = Beatrun_ValidateCourse(new)
+
+		return old.version == 1 and id == util.CRC(OLD_COURSE) and newid == id and new.version == 2
+			and course.name == "Renamed" and course.map == "gm_construct" and #course.props == 2 and #course.cps == 2 and #course.entities == 3
+	end },
+	{ "rename keeps the ID", function()
+		local first = Beatrun_UnpackCourse(Course({ { model = 1, pos = pos, ang = ang } }, { pos }))
+		local decoded, id = Beatrun_DecodeCourse(Beatrun_EncodeCourse(first))
+
+		decoded.name = "Renamed"
+
+		return select(2, Beatrun_DecodeCourse(Beatrun_EncodeCourse(decoded, decoded.inner))) == id
+	end },
+	{ "course from a newer version", function() return Beatrun_DecodeCourse("{\"version\":3,\"course\":\"[]\"}") == nil end },
+	{ "new course without content", function() return Beatrun_CheckCourseData("{\"version\":2,\"name\":\"Test\"}") == nil end },
 	{ "course without the newer fields", function() return Dropped({ {}, { pos }, pos, 90, "Test", {} }) == 0 end },
 	{ "short ladder", function() return Dropped(Course(nil, nil, { Ladder(-20) })) == 0 end },
 	{ "huge ladder", function() return Dropped(Course(nil, nil, { Ladder(1e9) })) == 1 end },

@@ -76,7 +76,7 @@ function ulx.loadcourse(calling_ply, code)
 	code = string.upper(string.Trim(code))
 
 	local base = "https://" .. courseDomain:GetString()
-	local headers = { code = code }
+	local headers = { code = code, format = "2" }
 
 	http.Fetch(base .. "/api/courses/info/" .. code, function(body, _, _, status)
 		local res = util.JSONToTable(body or "")

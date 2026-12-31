@@ -912,6 +912,18 @@ local function CanBuild(ply)
 	return ply.BuildMode or ply:IsSuperAdmin() or ply.BuildModePerm
 end
 
+local loadedcourse
+
+-- An unchanged course is saved with the same content: rebuilt from the entities it would get a new ID
+local function EncodeSave(save)
+	local unchanged = loadedcourse and loadedcourse.id == Course_ID and loadedcourse.speed == save.speed and GetGlobal2Int("BRCleanSeq") == editseq
+
+	save.map = game.GetMap()
+	save.mapversion = game.GetMapVersion()
+
+	return Beatrun_EncodeCourse(save, unchanged and loadedcourse.inner or nil)
+end
+
 -- Every builder keeps the copies on their own computer
 function BuildModeAutosave(players)
 	local pending = {}
@@ -925,7 +937,7 @@ function BuildModeAutosave(players)
 	local save = CourseData(Course_Name ~= "" and Course_Name or nil, Course_Speed)
 	if #save.props + #save.cps + #save.entities + #save.spawnables == 0 then return end
 
-	local data = util.Compress(util.TableToJSON(Beatrun_PackCourse(save)))
+	local data = util.Compress(EncodeSave(save))
 
 	for _, ply in ipairs(pending) do
 		ply.BuildModeAutosaved = editseq
@@ -1330,6 +1342,8 @@ function Beatrun_ReadCourseNet(len, ply)
 	local success, err = Beatrun_ReadCourse(data)
 
 	if success then
+		if loadedcourse.mapchanged then BeatrunNotify(ply, "#beatrun.coursesmenu.notification.mapchanged", NOTIFY_HINT, 8) end
+
 		if edit then
 			table.insert(builders, ply)
 
@@ -1349,9 +1363,12 @@ function Beatrun_ReadCourse(data, id)
 	if not isstring(data) then return false, "no data" end
 
 	local decompress = util.Decompress(data, COURSE_MAX_SIZE) or data
-	id = id or util.CRC(decompress)
+	local raw, courseid = Beatrun_DecodeCourse(decompress)
+	if not raw then return false, courseid end
 
-	local course, err = Beatrun_ValidateCourse(Beatrun_UnpackCourse(Beatrun_ParseCourse(decompress)))
+	id = id or courseid
+
+	local course, err = Beatrun_ValidateCourse(raw)
 	if not course then return false, err end
 
 	if course.dropped > 0 then print(string.format("[BR] Course %s: skipped %d invalid elements", id, course.dropped)) end
@@ -1439,6 +1456,13 @@ function Beatrun_ReadCourse(data, id)
 	Course_Name = name
 	Course_ID = id
 	Course_Speed = speed
+
+	loadedcourse = {
+		id = id,
+		inner = raw.inner,
+		speed = speed,
+		mapchanged = course.map == game.GetMap() and course.mapversion ~= nil and course.mapversion ~= game.GetMapVersion()
+	}
 
 	Course_Sync()
 
@@ -1615,7 +1639,7 @@ net.Receive("BuildMode_SaveCourse", function(len, ply)
 		net.WriteUInt(editseq, 32)
 	net.Send(ply)
 
-	Beatrun_SendCourseChunks("BuildMode_SaveCourse", util.Compress(util.TableToJSON(Beatrun_PackCourse(save))), ply)
+	Beatrun_SendCourseChunks("BuildMode_SaveCourse", util.Compress(EncodeSave(save)), ply)
 end)
 
 net.Receive("BuildMode_Drag", function(len, ply)
