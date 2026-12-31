@@ -141,6 +141,14 @@ local function ValidateCourseEntity(v)
 	return ent
 end
 
+-- Old courses have only positions, their checkpoints are vertical and as tall as they always were
+local function ValidateCourseCheckpoint(v)
+	if IsCoursePos(v) then return { pos = v, ang = Angle(), tall = true } end
+	if not istable(v) or not IsCoursePos(v.pos) or v.ang ~= nil and not IsCourseAng(v.ang) then return end
+
+	return { pos = v.pos, ang = v.ang or Angle(), tall = v.tall == true, ring = v.ring == true }
+end
+
 local function ValidateCourseSpawnable(v)
 	if not istable(v) or not BuildModeSpawnable(v.id) then return end
 	if not IsCoursePos(v.pos) or not IsCourseAng(v.ang) then return end
@@ -230,8 +238,11 @@ function Beatrun_ValidateCourse(raw)
 	if #props + #entities + #spawnables > COURSE_MAX_ELEMENTS then return nil, "too many elements" end
 	if not IsCoursePos(raw.pos) then return nil, "invalid start position" end
 
-	for _, v in ipairs(cps) do
-		if not IsCoursePos(v) then return nil, "invalid checkpoint" end
+	local checkpoints = {}
+
+	for i, v in ipairs(cps) do
+		checkpoints[i] = ValidateCourseCheckpoint(v)
+		if not checkpoints[i] then return nil, "invalid checkpoint" end
 	end
 
 	local ang = tonumber(raw.ang)
@@ -250,7 +261,7 @@ function Beatrun_ValidateCourse(raw)
 		ang = math.NormalizeAngle(ang),
 		name = isstring(raw.name) and string.sub(raw.name, 1, 128) or "",
 		speed = speed,
-		cps = cps,
+		cps = checkpoints,
 		dropped = 0
 	}
 

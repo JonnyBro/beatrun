@@ -482,7 +482,7 @@ local function SnapshotEntity(ent)
 		hr = ent.hr
 	}
 
-	if class == "tt_cp" then snap.cpnum = ent:GetCPNum() end
+	if class == "tt_cp" then snap.cpnum, snap.tall, snap.ring = ent:GetCPNum(), ent:GetTall(), ent:GetRing() end
 	if entsavefunc[class] then entsavefunc[class](ent, snap) end
 
 	return snap
@@ -497,7 +497,10 @@ local function RestoreEntity(snap)
 
 	if snap.class == "tt_cp" then
 		a:SetPos(snap.pos)
+		a:SetAngles(snap.ang)
 		a:SetCPNum(snap.cpnum or 1)
+		a:SetTall(snap.tall)
+		a:SetRing(snap.ring)
 		a:Spawn()
 
 		return a
@@ -677,6 +680,18 @@ local PROPERTIES = {
 			if ent.GetTwoWay then return ent:GetTwoWay() and 1 or 0 end
 		end,
 		set = function(ent, value) ent:SetTwoWay(value ~= 0) end
+	},
+	tall = {
+		get = function(ent)
+			if ent.GetCPNum then return ent:GetTall() and 1 or 0 end
+		end,
+		set = function(ent, value) ent:SetTall(value ~= 0) end
+	},
+	ring = {
+		get = function(ent)
+			if ent.GetCPNum then return ent:GetRing() and 1 or 0 end
+		end,
+		set = function(ent, value) ent:SetRing(value ~= 0) end
 	},
 	cpnum = {
 		get = function(ent)
@@ -1288,12 +1303,15 @@ net.Receive("BuildMode_Checkpoint", function(len, ply)
 	local x = net.ReadFloat()
 	local y = net.ReadFloat()
 	local z = net.ReadFloat()
+	local ang = net.ReadAngle()
 
 	LoadCheckpoints()
 
 	local a = ents.Create("tt_cp")
 	a:SetPos(Vector(x, y, z))
+	a:SetAngles(ang)
 	a:SetCPNum(table.maxn(Checkpoints) + 1)
+	a:SetRing(net.ReadBool())
 	a:Spawn()
 
 	LoadCheckpoints()
@@ -1409,8 +1427,11 @@ function Beatrun_ReadCourse(data, id)
 
 	for i, v in ipairs(cp) do
 		local a = ents.Create("tt_cp")
-		a:SetPos(v)
+		a:SetPos(v.pos)
+		a:SetAngles(v.ang)
 		a:SetCPNum(i)
+		a:SetTall(v.tall)
+		a:SetRing(v.ring or false)
 		a:Spawn()
 	end
 
@@ -1547,7 +1568,16 @@ function CourseData(name, speed)
 	table.sort(cps, function(a, b) return a:GetCPNum() < b:GetCPNum() end)
 
 	for _, v in ipairs(cps) do
-		if v:GetCPNum() > 0 then table.insert(save.cps, v:GetPos()) end
+		if v:GetCPNum() <= 0 then continue end
+
+		local ring, tilted = v:GetRing(), v:IsTilted()
+		local tall = v:GetTall() and not ring
+
+		if tall and not tilted then
+			table.insert(save.cps, v:GetPos())
+		else
+			table.insert(save.cps, { pos = v:GetPos(), ang = tilted and v:GetAngles() or nil, tall = tall or nil, ring = ring or nil })
+		end
 	end
 
 	return save
@@ -1591,9 +1621,11 @@ local function CourseWarnings(save, ply)
 		end
 	end
 
-	for i, pos in ipairs(save.cps) do
-		for j = i + 1, #save.cps do
-			if pos:DistToSqr(save.cps[j]) < 256 then Warn("samecheckpoint", i .. ", " .. j) end
+	local cps = course and course.cps or {}
+
+	for i, cp in ipairs(cps) do
+		for j = i + 1, #cps do
+			if cp.pos:DistToSqr(cps[j].pos) < 256 then Warn("samecheckpoint", i .. ", " .. j) end
 		end
 
 		if #warnings > 5 then break end

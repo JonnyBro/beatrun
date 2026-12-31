@@ -84,7 +84,7 @@ if SERVER then
 		local save = ply.CPHistory and ply.CPHistory[num]
 
 		if not save then
-			local pos = Checkpoints[num]:GetPos() + Vector(0, 0, 8)
+			local pos = Checkpoints[num]:GetStandPos()
 
 			save = {
 				pos = pos,

@@ -160,7 +160,7 @@ function ulx.tpcp(calling_ply, target_ply, num)
 
 	if target_ply:InVehicle() then target_ply:ExitVehicle() end
 
-	local pos = cp:GetPos() + Vector(0, 0, 8)
+	local pos = cp:GetStandPos()
 
 	target_ply:SetPos(pos)
 	target_ply:SetLocalVelocity(vector_origin)

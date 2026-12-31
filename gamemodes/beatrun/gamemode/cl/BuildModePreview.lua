@@ -119,6 +119,8 @@ local function CreateDummy(class)
 	dummy.GetEndPos = function(self) return self.endpos end
 	dummy.GetLadderHeight = function(self) return self.length - 75 end
 	dummy.GetBalanceLength = function(self) return self.length end
+	dummy.GetTall = function() return false end
+	dummy.GetRing = function() return BuildModePlaceRing end
 	dummy.GetCPNum = function() return table.Count(Checkpoints) + 1 end
 
 	return dummy

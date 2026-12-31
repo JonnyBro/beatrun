@@ -54,7 +54,7 @@ local tests = {
 		return course.dropped == 0 and course.name == "Old course" and course.pos == Vector(7, 8, 9) and course.ang == 45 and course.speed == 325
 			and #course.props == 2 and first.model == buildmode_props[1] and first.pos == pos and first.ang == ang and first.hr == false
 			and second.model == "models/hunter/blocks/cube1x1x1.mdl" and second.hr == true
-			and #course.cps == 2 and course.cps[1] == Vector(10, 0, 0) and course.cps[2] == Vector(20, 0, 0)
+			and #course.cps == 2 and course.cps[1].pos == Vector(10, 0, 0) and course.cps[2].pos == Vector(20, 0, 0) and course.cps[1].tall and course.cps[1].ang == Angle()
 			and #course.entities == 3 and zipline.StartPos == Vector(1, 0, 0) and zipline.EndPos == Vector(2, 0, 0) and zipline.TwoWay == false
 			and balance.BalanceLength == 100 and #course.spawnables == 0
 	end },
@@ -127,6 +127,14 @@ local tests = {
 
 		return select(2, Beatrun_DecodeCourse(Beatrun_EncodeCourse(decoded, decoded.inner))) == id
 	end },
+	{ "low, tilted and ring checkpoints", function()
+		local json = Beatrun_EncodeCourse({ name = "New", props = {}, cps = { pos, { pos = pos }, { pos = pos, ang = ang, tall = true }, { pos = pos, ring = true } }, pos = pos, ang = 0, entities = {} })
+		local cps = Beatrun_CheckCourseData(json).cps
+
+		return #cps == 4 and cps[1].tall and not cps[2].tall and cps[2].pos == pos and cps[2].ang == Angle() and cps[3].tall and cps[3].ang == ang
+			and cps[4].ring and not cps[4].tall and not cps[3].ring
+	end },
+	{ "checkpoint without a position", function() return Validate(Course(nil, { { ang = ang } })) == nil end },
 	{ "course from a newer version", function() return Beatrun_DecodeCourse("{\"version\":3,\"course\":\"[]\"}") == nil end },
 	{ "new course without content", function() return Beatrun_CheckCourseData("{\"version\":2,\"name\":\"Test\"}") == nil end },
 	{ "course without the newer fields", function() return Dropped({ {}, { pos }, pos, 90, "Test", {} }) == 0 end },

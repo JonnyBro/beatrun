@@ -37,7 +37,8 @@ BuildModeKeyGroups = {
 			{ id = "tiltyback", key = KEY_B, states = TILT, label = "#beatrun.buildmode.keys.tiltyback" },
 			{ id = "resetangle", key = KEY_R, states = PLACING, label = "#beatrun.buildmode.hint.resetangle" },
 			{ id = "farther", key = KEY_EQUAL, states = PLACING, label = "#beatrun.buildmode.keys.farther" },
-			{ id = "closer", key = KEY_MINUS, states = PLACING, label = "#beatrun.buildmode.keys.closer" }
+			{ id = "closer", key = KEY_MINUS, states = PLACING, label = "#beatrun.buildmode.keys.closer" },
+			{ id = "ring", key = KEY_O, states = PLACING, label = "#beatrun.buildmode.hint.ring" }
 		}
 	},
 	{

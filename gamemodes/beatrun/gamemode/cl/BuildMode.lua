@@ -78,21 +78,51 @@ PlaceStartPos = nil
 PlaceEndPos = nil
 PlaceAxisLock = 0
 
+local function PlacingRing() return BuildModeIndex == "tt_cp" and BuildModePlaceRing end
+
+local function CheckpointPose()
+	local tr = CursorTrace()
+	local normal = tr.HitNormal
+
+	if not PlacingRing() then
+		local flat = normal.z > 0.7 or normal:IsZero()
+
+		return tr.HitPos, flat and Angle() or BuildModeBalanceAngle(vector_origin, normal)
+	end
+
+	local distance = BuildModeGetState().distance
+	local pos = campos + CursorVector() * distance
+
+	if tr.HitPos:Distance(campos) < distance then pos = tr.HitPos + normal * 80 end
+
+	for i = 1, 3 do pos[i] = BuildModeSnapToGrid(pos[i]) end
+
+	local facing = Angle(BuildModeAngle.p, BuildModeSnapAngle(camang.y) + BuildModeAngle.y, 0)
+
+	return pos, BuildModeBalanceAngle(vector_origin, facing:Forward())
+end
+
+local function PlaceCheckpoint()
+	local pos, ang = CheckpointPose()
+
+	net.Start("BuildMode_Checkpoint")
+		net.WriteFloat(pos.x)
+		net.WriteFloat(pos.y)
+		net.WriteFloat(pos.z)
+		net.WriteAngle(ang)
+		net.WriteBool(PlacingRing())
+	net.SendToServer()
+
+	timer.Simple(0.1, function()
+		LoadCheckpoints()
+	end)
+
+	BuildModePlaceDelay = CurTime() + 0.05
+end
+
 entplacefunc_cl = {
 	tt_cp = function()
-		local pos = CursorTrace().HitPos
-
-		net.Start("BuildMode_Checkpoint")
-			net.WriteFloat(pos.x)
-			net.WriteFloat(pos.y)
-			net.WriteFloat(pos.z)
-		net.SendToServer()
-
-		timer.Simple(0.1, function()
-			LoadCheckpoints()
-		end)
-
-		BuildModePlaceDelay = CurTime() + 0.05
+		PlaceCheckpoint()
 
 		return true
 	end,
@@ -209,6 +239,7 @@ entplacefunc_cl = {
 
 BuildModePlaceDelay = 0
 BuildModePlaceAI = false
+BuildModePlaceRing = false
 BuildMode = false
 GhostModel = nil
 BuildModeIndex = 0
@@ -449,9 +480,10 @@ function BuildModeGhost()
 		BuildModeDrawPlaced("br_spawn", CursorTrace().HitPos, Angle(0, camang.y + BuildModeAngle.y, 0))
 	elseif buildmode_ents[BuildModeIndex] then
 		-- A checkpoint is placed right under the cursor
-		local placepos = BuildModeIndex == "tt_cp" and CursorTrace().HitPos or BuildModePos
+		local placepos, placeang = BuildModePos, BuildModeAngle
+		if BuildModeIndex == "tt_cp" then placepos, placeang = CheckpointPose() end
 
-		BuildModeDrawPlaced(BuildModeIndex, placepos, BuildModeAngle, PlaceStartPos)
+		BuildModeDrawPlaced(BuildModeIndex, placepos, placeang, PlaceStartPos)
 
 		if BuildModeIndex ~= "tt_cp" and entplacefunc_cl[BuildModeIndex] then render.DrawWireframeBox(BuildModePos, angle_zero, ziplinemins, ziplinemaxs, color_white, true) end
 	else
@@ -827,21 +859,7 @@ buildmodeinputs = {
 		BuildModeFocus()
 	end,
 	checkpoint = function()
-		if CurTime() < BuildModePlaceDelay then return end
-
-		local pos = CursorTrace().HitPos
-
-		net.Start("BuildMode_Checkpoint")
-			net.WriteFloat(pos.x)
-			net.WriteFloat(pos.y)
-			net.WriteFloat(pos.z)
-		net.SendToServer()
-
-		timer.Simple(0.1, function()
-			LoadCheckpoints()
-		end)
-
-		BuildModePlaceDelay = CurTime() + 0.05
+		if CurTime() >= BuildModePlaceDelay then PlaceCheckpoint() end
 	end,
 	copy = function()
 		DuplicateSelected(false)
@@ -954,6 +972,13 @@ buildmodeinputs = {
 	end,
 	help = function()
 		BuildModeToggleHelp()
+	end,
+	ring = function()
+		if BuildModeIndex ~= "tt_cp" then return end
+
+		BuildModePlaceRing = not BuildModePlaceRing
+
+		surface.PlaySound("buttonrollover.ogg")
 	end,
 	ai = function()
 		local npcs = {}

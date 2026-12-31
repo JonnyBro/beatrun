@@ -357,6 +357,7 @@ local function StatusText()
 		L("beatrun.buildmode.hint.distance") .. ": " .. math.Round(state.distance)
 	}
 
+	if BuildModeIndex == "tt_cp" and BuildModePlaceRing then table.insert(parts, 2, L("beatrun.buildmode.tool.ring")) end
 	if state.secondPoint then table.insert(parts, 2, L("beatrun.buildmode.tool.secondpoint")) end
 	if BuildModeSpawnable(BuildModeIndex) == "npc" then table.insert(parts, 2, L(BuildModePlaceAI and "beatrun.buildmode.tool.aion" or "beatrun.buildmode.tool.aioff")) end
 
@@ -525,7 +526,7 @@ local function PropertyRows(ent)
 		})
 	elseif class == "br_ladder" or class == "br_balance" or class == "br_spawn" or ent:IsNPC() then
 		Number("angle", { yaw })
-	elseif class ~= "tt_cp" then
+	else
 		Number("angle", {
 			{ "pitch", AXIS_Y, function() return ShownAng(ent).p end },
 			yaw,
@@ -539,6 +540,8 @@ local function PropertyRows(ent)
 		Number("length", { { "length", nil, function() return ent:GetBalanceLength() end } })
 	elseif class == "tt_cp" then
 		Number("number", { { "cpnum", nil, function() return ent:GetCPNum() end } })
+		Toggle("tall", function() return ent:GetTall() end, function() SetProperty({ ent }, "tall", ent:GetTall() and 0 or 1) end)
+		Toggle("ring", function() return ent:GetRing() end, function() SetProperty({ ent }, "ring", ent:GetRing() and 0 or 1) end)
 	elseif class == "br_zipline" then
 		Toggle("twoway", function() return ent:GetTwoWay() end, function() SetProperty({ ent }, "twoway", ent:GetTwoWay() and 0 or 1) end)
 	elseif class == "prop_physics" and not buildmode_propmatsblacklist[buildmode_props_index[ent:GetModel()]] then
@@ -1304,6 +1307,13 @@ local HINTS = {
 		{ "{farther} {closer}", "#beatrun.buildmode.hint.distance" },
 		{ "{cycle}+{wheel}", "#beatrun.buildmode.hint.cycle" }
 	},
+	placingcp = {
+		{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.place" },
+		{ "{ring}", "#beatrun.buildmode.hint.ring" },
+		{ "#beatrun.buildmode.key.wheel", "#beatrun.buildmode.hint.rotate" },
+		{ "{farther} {closer}", "#beatrun.buildmode.hint.distance" },
+		{ "{cycle}+{wheel}", "#beatrun.buildmode.hint.cycle" }
+	},
 	placingnpc = {
 		{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.place" },
 		{ "#beatrun.buildmode.key.wheel", "#beatrun.buildmode.hint.rotate" },
@@ -1347,6 +1357,8 @@ local function HintContext()
 	if state.dragging then return "moving" end
 	if BuildModeIndex ~= 0 then
 		if state.secondPoint then return "secondpoint" end
+
+		if BuildModeIndex == "tt_cp" then return "placingcp" end
 
 		return BuildModeSpawnable(BuildModeIndex) == "npc" and "placingnpc" or "placing"
 	end
