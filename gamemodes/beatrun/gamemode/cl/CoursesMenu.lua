@@ -789,6 +789,7 @@ local function ToMenuCourse(data)
 		downloadCount = data.downloadCount or 0,
 		runsCount = data.runsCount or 0,
 		elementsCount = data.elementsCount or 0,
+		revision = data.revision or 1,
 		players = data.players or 0,
 		checkpoints = data.checkpoints,
 		bestTime = data.bestTime,
@@ -1323,7 +1324,7 @@ local function BuildCodeCourseCard(parent, v)
 	local mapLink = MakeLink(codeRow, "  |  " .. v.mapName, "BeatrunUI", v.workshopId and function() gui.OpenURL("https://steamcommunity.com/sharedfiles/filedetails/?id=" .. v.workshopId) end)
 	mapLink:Dock(LEFT)
 
-	local author = MakeLink(card, L("beatrun.coursesmenu.codepage.author"):format(v.uploadedBy.username or "?") .. "  |  " .. L("beatrun.coursesmenu.uploadedat"):format(v.uploadedAt), "BeatrunUISmall", v.uploadedBy.steamId and function() gui.OpenURL("https://steamcommunity.com/profiles/" .. v.uploadedBy.steamId) end)
+	local author = MakeLink(card, L("beatrun.coursesmenu.codepage.author"):format(v.uploadedBy.username or "?") .. "  |  " .. L("beatrun.coursesmenu.uploadedat"):format(v.uploadedAt) .. "  |  " .. L("beatrun.coursesmenu.version"):format(v.revision), "BeatrunUISmall", v.uploadedBy.steamId and function() gui.OpenURL("https://steamcommunity.com/profiles/" .. v.uploadedBy.steamId) end)
 	author:Dock(TOP)
 
 	local stats = MakeLabel(card, L("beatrun.coursesmenu.codepage.stats"):format(v.downloadCount, v.runsCount, v.players, v.checkpoints or "?"), "BeatrunUISmall", CurrentTheme().text.muted)
@@ -1517,7 +1518,7 @@ local function BuildOnlineEntry(v)
 	local mapLink = MakeLink(codeRow, "  |  " .. v.mapName, "BeatrunUI", v.workshopId and function() gui.OpenURL("https://steamcommunity.com/sharedfiles/filedetails/?id=" .. v.workshopId) end)
 	mapLink:Dock(LEFT)
 
-	local info = MakeLabel(row, L("beatrun.coursesmenu.uploadedat"):format(v.uploadedAt) .. "  |  " .. L("beatrun.coursesmenu.downloads"):format(v.downloadCount), "BeatrunUISmall", CurrentTheme().text.muted)
+	local info = MakeLabel(row, L("beatrun.coursesmenu.uploadedat"):format(v.uploadedAt) .. "  |  " .. L("beatrun.coursesmenu.version"):format(v.revision) .. "  |  " .. L("beatrun.coursesmenu.downloads"):format(v.downloadCount), "BeatrunUISmall", CurrentTheme().text.muted)
 	info:Dock(BOTTOM)
 end
 
@@ -1580,7 +1581,7 @@ local function BuildProfileCourses(scroll, myCourses)
 		local name = MakeLabel(row, v.name, "BeatrunUI")
 		name:Dock(TOP)
 
-		local info = MakeLabel(row, v.code .. "  |  " .. v.mapName .. "  |  " .. L("beatrun.coursesmenu.downloads"):format(v.downloadCount), "BeatrunUISmall", CurrentTheme().text.muted)
+		local info = MakeLabel(row, v.code .. "  |  " .. v.mapName .. "  |  " .. L("beatrun.coursesmenu.version"):format(v.revision) .. "  |  " .. L("beatrun.coursesmenu.downloads"):format(v.downloadCount), "BeatrunUISmall", CurrentTheme().text.muted)
 		info:Dock(TOP)
 	end
 end
