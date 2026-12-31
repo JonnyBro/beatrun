@@ -29,6 +29,7 @@ util.AddNetworkString("BuildMode_Autosave")
 util.AddNetworkString("BuildMode_EditCourse")
 util.AddNetworkString("BuildMode_ObjectList")
 util.AddNetworkString("BuildMode_CourseWarnings")
+util.AddNetworkString("BuildMode_Rule")
 
 function Course_Sync(ply)
 	net.Start("BuildMode_Sync")
@@ -40,6 +41,7 @@ function Course_Sync(ply)
 		net.WriteString(Course_ID)
 		net.WriteInt(Course_Speed, 11)
 		net.WriteDouble(Course_AuthorTime)
+		net.WriteString(util.TableToJSON(Course_Rules))
 	if ply then net.Send(ply) else net.Broadcast() end
 end
 
@@ -59,6 +61,9 @@ function Course_Stop(len, ply)
 	Course_ID = ""
 	Course_Speed = 0
 	Course_AuthorTime = 0
+	Course_Rules = {}
+
+	Beatrun_ApplyRules()
 
 	for _, plr in ipairs(player.GetAll()) do
 		BuildMode_Exit(plr)
@@ -1250,6 +1255,31 @@ net.Receive("BuildMode_Delete", function(len, ply)
 	net.Send(ply)
 end)
 
+net.Receive("BuildMode_Rule", function(len, ply)
+	if not ply.BuildMode then return end
+
+	local id = net.ReadString()
+	local value
+
+	if net.ReadBool() then
+		local number = net.ReadFloat()
+		local valid = Beatrun_ValidateRules({ [id] = number })[id]
+
+		if valid == nil then valid = Beatrun_ValidateRules({ [id] = number ~= 0 })[id] end
+		if valid == nil then return end
+
+		value = valid
+	end
+
+	if Course_Rules[id] == value then return end
+
+	Course_Rules[id] = value
+
+	RaiseEdits()
+	Beatrun_ApplyRules()
+	Course_Sync()
+end)
+
 net.Receive("BuildMode_Highlight", function(len, ply)
 	if not ply.BuildMode then return end
 
@@ -1487,6 +1517,9 @@ function Beatrun_ReadCourse(data, id)
 	Course_ID = id
 	Course_Speed = speed
 	Course_AuthorTime = course.authortime or 0
+	Course_Rules = course.rules
+
+	Beatrun_ApplyRules()
 
 	loadedcourse = {
 		id = id,
@@ -1528,7 +1561,8 @@ function CourseData(name, speed)
 		name = name or os.date("%H:%M:%S - %Y/%m/%d", os.time()),
 		entities = {},
 		speed = speed or 0,
-		spawnables = {}
+		spawnables = {},
+		rules = next(Course_Rules) and Course_Rules or nil
 	}
 
 	for _, v in ipairs(ents.GetAll()) do

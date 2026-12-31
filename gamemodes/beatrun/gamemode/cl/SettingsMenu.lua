@@ -166,6 +166,7 @@ local PAGES = {
 		admin = true,
 		items = {
 			{ type = "help", label = "#beatrun.toolsmenu.moves.help" },
+			{ type = "check", server = true, convar = "Beatrun_CourseRules", label = "#beatrun.rules.allow", desc = "#beatrun.rules.allowdesc" },
 			{ type = "slider", server = true, convar = "Beatrun_SpeedLimit", label = "#beatrun.toolsmenu.moves.speedlimit", desc = "#beatrun.toolsmenu.moves.speedlimitdesc", min = 325, max = 1000 },
 			{ type = "check", server = true, convar = "Beatrun_PuristModeForce", label = "#beatrun.toolsmenu.moves.forcepuristmode", desc = "#beatrun.toolsmenu.moves.forcepuristmodedesc" },
 			{ type = "check", server = true, convar = "Beatrun_PuristWallrun", label = "#beatrun.toolsmenu.moves.realisticwallrunning", desc = "#beatrun.toolsmenu.moves.realisticwallrunningdesc" },

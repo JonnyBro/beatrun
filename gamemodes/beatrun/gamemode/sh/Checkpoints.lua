@@ -479,6 +479,8 @@ local function StartFreeze(ply, cmd)
 end
 
 function SaveCheckpointTime()
+	if Beatrun_RulesIgnored() then return end
+
 	local times = util.TableToJSON(cptimes)
 	local dir = "beatrun/times/" .. game.GetMap() .. "/"
 

@@ -343,7 +343,7 @@ eventsuspend:setOpposite("ulx eventunsuspend", { _, _, true }, "!unsuspend")
 
 -- !br
 local SERVER_SETTINGS = {
-	"Beatrun_AllowEntitiesSpawn", "Beatrun_AllowPropSpawn", "Beatrun_AllowWeaponSpawn", "Beatrun_DisableOverdrive",
+	"Beatrun_AllowEntitiesSpawn", "Beatrun_AllowPropSpawn", "Beatrun_AllowWeaponSpawn", "Beatrun_CourseRules", "Beatrun_DisableOverdrive",
 	"Beatrun_Disarm", "Beatrun_Dropkick", "Beatrun_HealthRegen", "Beatrun_InfectionGameTime", "Beatrun_InfectionStartTime",
 	"Beatrun_Kickglitch", "Beatrun_LedgeGrabDamage", "Beatrun_LeRealisticClimbing", "Beatrun_PuristModeForce",
 	"Beatrun_PuristWallrun", "Beatrun_QuakeJump", "Beatrun_RandomLoadouts", "Beatrun_RollSpeedLoss", "Beatrun_SideStep",

@@ -1,5 +1,5 @@
-local quakejump = CreateConVar("Beatrun_QuakeJump", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY })
-local sidestep = CreateConVar("Beatrun_SideStep", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY })
+CreateConVar("Beatrun_QuakeJump", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY })
+CreateConVar("Beatrun_SideStep", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY })
 local speedLimit = CreateConVar("Beatrun_SpeedLimit", 325, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY })
 
 CreateConVar("Beatrun_Disarm", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
@@ -353,7 +353,7 @@ hook.Add("SetupMove", "MESetupMove", function(ply, mv, cmd)
 
 	ply:SetMEAng(MEAng)
 
-	if sidestep:GetBool() and usingrh and activewep.GetSideStep and not activewep:GetSideStep() and CurTime() > ply:GetSlidingDelay() - 0.2 and ply:GetClimbing() == 0 and ply:OnGround() and not ply:Crouching() and not cmd:KeyDown(IN_FORWARD) and not cmd:KeyDown(IN_JUMP) and cmd:KeyDown(IN_ATTACK2) and not ply:GetJumpTurn() and not ply:GetSliding() and IsFirstTimePredicted() then
+	if Beatrun_GetRule("sideStep") and usingrh and activewep.GetSideStep and not activewep:GetSideStep() and CurTime() > ply:GetSlidingDelay() - 0.2 and ply:GetClimbing() == 0 and ply:OnGround() and not ply:Crouching() and not cmd:KeyDown(IN_FORWARD) and not cmd:KeyDown(IN_JUMP) and cmd:KeyDown(IN_ATTACK2) and not ply:GetJumpTurn() and not ply:GetSliding() and IsFirstTimePredicted() then
 		if mv:KeyDown(IN_MOVELEFT) then
 			activewep:SendWeaponAnim(ACT_TURNLEFT45)
 			activewep:SetSideStep(true)
@@ -407,7 +407,7 @@ hook.Add("SetupMove", "MESetupMove", function(ply, mv, cmd)
 		mv:SetForwardSpeed(mv:GetForwardSpeed() * forwarddelta)
 		mv:SetSideSpeed(mv:GetSideSpeed() * math.abs(forwarddelta - 1))
 
-		if mv:KeyPressed(IN_JUMP) and not quakejump:GetBool() and activewep:GetWasOnGround() and not ply:GetJumpTurn() and ply:GetViewModel():GetCycle() < 0.25 then
+		if mv:KeyPressed(IN_JUMP) and not Beatrun_GetRule("quakeJump") and activewep:GetWasOnGround() and not ply:GetJumpTurn() and ply:GetViewModel():GetCycle() < 0.25 then
 			local vel = mv:GetVelocity()
 			vel:Mul(0.75)
 			vel.z = -Beatrun_GetSpeedLimit() + 25

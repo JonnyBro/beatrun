@@ -200,7 +200,8 @@ function Beatrun_EncodeCourse(course, inner)
 		ang = course.ang,
 		entities = course.entities,
 		speed = course.speed,
-		spawnables = course.spawnables
+		spawnables = course.spawnables,
+		rules = course.rules
 	})
 
 	return util.TableToJSON({
@@ -277,6 +278,7 @@ function Beatrun_ValidateCourse(raw)
 		name = isstring(raw.name) and string.sub(raw.name, 1, 128) or "",
 		speed = speed,
 		cps = checkpoints,
+		rules = Beatrun_ValidateRules(raw.rules),
 		dropped = 0
 	}
 

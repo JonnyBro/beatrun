@@ -1,5 +1,5 @@
-local kickglitch = CreateConVar("Beatrun_KickGlitch", "2", { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "Kickglitch mode. 0: disabled, 1: datae-style (velocity multiplier), 2: Mirror's Edge-style (invisible platform)", 0, 2)
-local dropkick = CreateConVar("Beatrun_Dropkick", "1", { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "Attack during a crouch jump to do a dropkick", 0, 1)
+CreateConVar("Beatrun_KickGlitch", "2", { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "Kickglitch mode. 0: disabled, 1: datae-style (velocity multiplier), 2: Mirror's Edge-style (invisible platform)", 0, 2)
+CreateConVar("Beatrun_Dropkick", "1", { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "Attack during a crouch jump to do a dropkick", 0, 1)
 
 local tr = {}
 local tr_result = {}
@@ -117,7 +117,7 @@ local function KeyMelee(ply, mv)
 end
 
 local function MeleeType(ply, mv, cmd)
-	if IsValid(ply:GetZipline()) or ply:GetGrappling() or IsValid(ply:GetLadder())  or IsValid(ply:GetSwingbar()) or ply:GetDive() or ply:InVehicle() or (ply:GetCrouchJump() and not dropkick:GetBool()) then return 0 end
+	if IsValid(ply:GetZipline()) or ply:GetGrappling() or IsValid(ply:GetLadder())  or IsValid(ply:GetSwingbar()) or ply:GetDive() or ply:InVehicle() or (ply:GetCrouchJump() and not Beatrun_GetRule("dropkick")) then return 0 end
 
 	if ply:GetWallrun() ~= 0 then
 		if ply:GetWallrun() == 1 then return ply:GetMelee() end
@@ -129,7 +129,7 @@ local function MeleeType(ply, mv, cmd)
 
 		local melee = vel:Length() > 100 and MELEE_DROPKICK or MELEE_AIRKICK
 
-		if ply:GetCrouchJump() and dropkick:GetBool() then
+		if ply:GetCrouchJump() and Beatrun_GetRule("dropkick") then
 			melee = MELEE_JUMPCOILKICK
 			ply:SetCrouchJump(false)
 			ply:SetSlidingDelay(CurTime() + 0.4)
@@ -281,13 +281,13 @@ hook.Add("SetupMove", "Melee", function(ply, mv, cmd)
 	end
 
 	if ply:GetMeleeDelay() < CurTime() and ply:GetMelee() ~= 0 and (ply:GetMelee() == 5 or ply:GetMelee() == 6) and not ply:OnGround() then
-		if kickglitch:GetInt() == 1 and mv:KeyDown(IN_JUMP) then
+		if Beatrun_GetRule("kickGlitch") == 1 and mv:KeyDown(IN_JUMP) then
 			local vel = mv:GetVelocity()
 			vel:Mul(1.25)
 			vel.z = 300
 
 			mv:SetVelocity(vel)
-		elseif kickglitch:GetInt() == 2 then
+		elseif Beatrun_GetRule("kickGlitch") == 2 then
 			if SERVER then
 				local platform = ents.Create("prop_physics")
 

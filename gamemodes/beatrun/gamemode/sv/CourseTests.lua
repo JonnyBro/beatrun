@@ -143,6 +143,13 @@ local tests = {
 
 		return math.abs(Read(1234.567) - 1234.567) < 0.0005 and Read(-1) == nil and Read(1e9) == nil and Read("43") == nil
 	end },
+	{ "rules", function()
+		local json = Beatrun_EncodeCourse({ name = "New", props = {}, cps = { pos }, pos = pos, ang = 0, entities = {}, rules = { gravity = 300, dropkick = false, kickGlitch = 1, unknown = 5, sideStep = 1, airAccelerate = 1e9 } })
+		local rules = Beatrun_CheckCourseData(json).rules
+
+		return rules.gravity == 300 and rules.dropkick == false and rules.kickGlitch == 1 and rules.unknown == nil and rules.sideStep == nil and rules.airAccelerate == nil
+			and next(Beatrun_CheckCourseData(OLD_COURSE).rules) == nil and next(Beatrun_ValidateRules({ gravity = 0 / 0, kickGlitch = 1.5 })) == nil
+	end },
 	{ "medals", function()
 		return Beatrun_GetMedal(50, 50) == 1 and Beatrun_GetMedal(53, 50) == 2 and Beatrun_GetMedal(53.1, 50) == 3 and Beatrun_GetMedal(75, 50) == 4
 			and Beatrun_GetMedal(75.1, 50) == nil and Beatrun_GetMedal(2.4, 2.06) == 3 and Beatrun_GetMedal(50, 0) == nil and Beatrun_GetMedal(nil, 50) == nil

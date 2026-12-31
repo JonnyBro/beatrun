@@ -805,21 +805,21 @@ end
 
 local function GetRunSettings()
 	return {
-		purist = GetConVar("Beatrun_PuristMode"):GetBool() or GetConVar("Beatrun_PuristModeForce"):GetBool(),
-		puristWallrun = GetConVar("Beatrun_PuristWallrun"):GetBool(),
-		kickGlitch = GetConVar("Beatrun_KickGlitch"):GetInt(),
+		purist = Beatrun_IsPurist(LocalPlayer()),
+		puristWallrun = Beatrun_GetRule("puristWallrun"),
+		kickGlitch = Beatrun_GetRule("kickGlitch"),
 		speedLimit = Beatrun_GetSpeedLimit(),
 		gravity = math.Round(GetConVar("sv_gravity"):GetFloat(), 2),
 		airAccelerate = math.Round(GetConVar("sv_airaccelerate"):GetFloat(), 2),
-		overdrive = not GetConVar("Beatrun_DisableOverdrive"):GetBool(),
-		rollSpeedLoss = GetConVar("Beatrun_RollSpeedLoss"):GetBool(),
-		dropkick = GetConVar("Beatrun_Dropkick"):GetBool(),
-		quakeJump = GetConVar("Beatrun_QuakeJump"):GetBool(),
-		sideStep = GetConVar("Beatrun_SideStep"):GetBool(),
-		totsugeki = GetConVar("Beatrun_Totsugeki"):GetBool(),
-		totsugekiSpam = GetConVar("Beatrun_TotsugekiSpam"):GetBool(),
-		totsugekiHeading = GetConVar("Beatrun_TotsugekiHeading"):GetBool(),
-		totsugekiDir = GetConVar("Beatrun_TotsugekiDir"):GetBool(),
+		overdrive = Beatrun_GetRule("overdrive"),
+		rollSpeedLoss = Beatrun_GetRule("rollSpeedLoss"),
+		dropkick = Beatrun_GetRule("dropkick"),
+		quakeJump = Beatrun_GetRule("quakeJump"),
+		sideStep = Beatrun_GetRule("sideStep"),
+		totsugeki = Beatrun_GetRule("totsugeki"),
+		totsugekiSpam = Beatrun_GetRule("totsugekiSpam"),
+		totsugekiHeading = Beatrun_GetRule("totsugekiHeading"),
+		totsugekiDir = Beatrun_GetRule("totsugekiDir"),
 		quickturnGround = GetConVar("Beatrun_QuickturnGround"):GetBool()
 	}
 end
@@ -850,6 +850,7 @@ end)
 
 function Beatrun_SubmitCourseRecord(time, splits)
 	if not submitRecords:GetBool() then return end
+	if Beatrun_RulesIgnored() then return end
 	if Course_Name == "" or not Course_ID or Course_ID == "" then return end
 	if not time or time <= 0 or not splits then return end
 

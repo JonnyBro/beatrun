@@ -51,7 +51,7 @@ local function LoadBestSplits()
 end
 
 hook.Add("BeatrunCheckpoint", "BestSplits", function(num, split)
-	if Course_ID == "" or LocalPlayer().BuildModePlaying or Beatrun_GetPractice(LocalPlayer()) > 0 then return end
+	if Course_ID == "" or Beatrun_RulesIgnored() or LocalPlayer().BuildModePlaying or Beatrun_GetPractice(LocalPlayer()) > 0 then return end
 
 	LoadBestSplits()
 

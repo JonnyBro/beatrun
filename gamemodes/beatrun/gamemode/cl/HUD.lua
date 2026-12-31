@@ -227,7 +227,7 @@ local function BeatrunHUD()
 
 			surface.SetTextPos(scrw * 0.015 + vp.z, scrh * 0.02 + vp.x)
 			surface.DrawText("Purist: ")
-			surface.DrawText((ply:GetInfo("Beatrun_PuristMode") == "1" or GetConVar("Beatrun_PuristModeForce"):GetBool()) and "true" or "false")
+			surface.DrawText(Beatrun_IsPurist(ply) and "true" or "false")
 
 			surface.SetTextPos(scrw * 0.015 + vp.z, scrh * 0.04 + vp.x)
 			surface.DrawText("Purist Wallrun: ")
@@ -238,7 +238,7 @@ local function BeatrunHUD()
 			surface.DrawText(kickGlitchText)
 		end
 
-		if tobool(ply:GetInfo("Beatrun_PuristMode")) or GetConVar("Beatrun_PuristModeForce"):GetBool() then
+		if Beatrun_IsPurist(ply) then
 			surface.SetDrawColor(230, 230, 230)
 			surface.SetMaterial(MELogo)
 			surface.DrawTexturedRect(scrw * 0.00125 + vp.z, scrh * 0.9 + vp.x + BeatrunUI.S(16) * 0.25, BeatrunUI.S(16), BeatrunUI.S(16))
