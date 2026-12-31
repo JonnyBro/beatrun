@@ -88,6 +88,7 @@ Beatrun is an **infamous parkour gamemode for Garry's Mod**, now fully open-sour
 - Warnings before saving, for example if the spawn is inside a block.
 - Any model by its path, and props from the Spawn Menu are saved in your course too.
 - **Vehicles and NPCs** in courses. NPCs spawn with AI off, `I` toggles it.
+- A course remembers its Workshop addons, the game and the website show what you're missing.
 - **Course rules**: gravity, air acceleration and moves that work only on your course. Admins can turn them off.
 - **Jump pads** push you where they face, and you can run on the same wall again after one. The power is in the properties.
 - Checkpoints can be on walls and ceilings, or be a ring in the air (`O` while placing).

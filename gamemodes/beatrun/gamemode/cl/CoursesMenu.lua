@@ -21,7 +21,7 @@ local currentMap = game.GetMap()
 Beatrun_MapImageCache = Beatrun_MapImageCache or {}
 
 local CACHE_LIFETIME = 120
-local UploadCourseFile, OpenConfirmPopup
+local UploadCourseFile, OpenConfirmPopup, AskAddons
 local databaseCourseCode, localCourseFile
 -- Database courses with the same content (one file uploaded twice) share a CRC, so the record also gets the code it was downloaded with
 local courseCodes = {}
@@ -635,13 +635,17 @@ local function FetchAndStartCourse(code, edit)
 		end
 
 		local data = util.Base64Decode(body)
-		if not LoadCourseRaw(data, edit) then return end
+		local course = Beatrun_CheckCourseData(data)
 
-		databaseCourseCode = code
-		localCourseFile = nil
+		AskAddons(course and course.addons, function()
+			if not LoadCourseRaw(data, edit) then return end
 
-		RememberCourseCode(code, data)
-		BeatrunUI.Notify(language.GetPhrase("#beatrun.coursesmenu.notification.startingcourse"):format(code), NOTIFY_GENERIC, 4)
+			databaseCourseCode = code
+			localCourseFile = nil
+
+			RememberCourseCode(code, data)
+			BeatrunUI.Notify(language.GetPhrase("#beatrun.coursesmenu.notification.startingcourse"):format(code), NOTIFY_GENERIC, 4)
+		end)
 	end, function(err)
 		BeatrunUI.Notify("#beatrun.coursesmenu.notification.openconsole", NOTIFY_ERROR, 4)
 		print("> /api/courses/download\nError: ", err)
@@ -1129,6 +1133,46 @@ local function CopyCodeLink(parent, code, font)
 	end, CurrentTheme().text.primary)
 end
 
+function AskAddons(ids, onStart)
+	local missing = Beatrun_MissingAddons(ids)
+	if #missing == 0 then return onStart() end
+
+	local frame = CreatePopup("#beatrun.coursesmenu.addons.title", 620, 460)
+
+	MakePopupButtons(frame, {
+		{
+			text = "#beatrun.coursesmenu.addons.start",
+			style = "danger",
+			onClick = function()
+				ClosePopup()
+				onStart()
+			end
+		},
+		{ text = "#beatrun.misc.cancel", style = "secondary", onClick = ClosePopup }
+	})
+
+	local info = MakeLabel(frame, "#beatrun.coursesmenu.addons.info", "BeatrunUISmall", CurrentTheme().text.muted)
+	info:Dock(TOP)
+	info:DockMargin(0, 0, 0, S(10))
+	info:SetWrap(true)
+	info:SetAutoStretchVertical(true)
+
+	local scroll = MakeScroll(frame)
+	scroll:DockMargin(0, 0, 0, S(12))
+
+	for _, id in ipairs(missing) do
+		local row = MakeRow(scroll, 52)
+		MakeRowButton(row, "#beatrun.coursesmenu.addons.open", "secondary", function() gui.OpenURL("https://steamcommunity.com/sharedfiles/filedetails/?id=" .. id) end)
+
+		local name = MakeLabel(row, id)
+		name:Dock(FILL)
+
+		steamworks.FileInfo(id, function(result)
+			if IsValid(name) and result and result.title then name:SetText(result.title) end
+		end)
+	end
+end
+
 -- Local courses
 local function MoveCourseFile(path, mapName, filename)
 	local newPath, dir = CourseFilePath(mapName, string.StripExtension(filename))
@@ -1144,7 +1188,7 @@ local function MoveCourseFile(path, mapName, filename)
 end
 
 local function ConvertCourseFile(path, course)
-	local json = Beatrun_EncodeCourse({ name = course.name, map = currentMap }, course.inner)
+	local json = Beatrun_EncodeCourse({ name = course.name, map = currentMap, addons = Beatrun_FindAddons(course) }, course.inner)
 
 	if not file.Write(path, util.Compress(json)) then
 		return BeatrunUI.Notify("#beatrun.coursesmenu.notification.save.failed", NOTIFY_ERROR, 5)
@@ -1178,9 +1222,11 @@ local function AddLocalCourses(scroll, path, files, isAutosave)
 		end
 
 		local function AskLoad(edit)
-			if not otherMap then return Load(edit) end
+			local function Ask() AskAddons(course.addons, function() Load(edit) end) end
 
-			OpenConfirmPopup("#beatrun.coursesmenu.onlinepage.start", "#beatrun.coursesmenu.codepage.wrongmap.confirm", function() Load(edit) end)
+			if not otherMap then return Ask() end
+
+			OpenConfirmPopup("#beatrun.coursesmenu.onlinepage.start", "#beatrun.coursesmenu.codepage.wrongmap.confirm", Ask)
 		end
 
 		MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function() AskLoad() end):SetEnabled(canLoad)

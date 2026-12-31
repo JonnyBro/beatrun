@@ -143,6 +143,13 @@ local tests = {
 
 		return math.abs(Read(1234.567) - 1234.567) < 0.0005 and Read(-1) == nil and Read(1e9) == nil and Read("43") == nil
 	end },
+	{ "addons", function()
+		local ids = { "104691717", "104691717", 5, "../x", string.rep("1", 30), "3312555901" }
+		local json = Beatrun_EncodeCourse({ name = "New", addons = ids }, util.TableToJSON(Course()))
+		local addons = Beatrun_CheckCourseData(json).addons
+
+		return #addons == 2 and addons[1] == "104691717" and addons[2] == "3312555901" and #Beatrun_CheckCourseData(OLD_COURSE).addons == 0
+	end },
 	{ "rules", function()
 		local json = Beatrun_EncodeCourse({ name = "New", props = {}, cps = { pos }, pos = pos, ang = 0, entities = {}, rules = { gravity = 300, dropkick = false, kickGlitch = 1, unknown = 5, sideStep = 1, airAccelerate = 1e9 } })
 		local rules = Beatrun_CheckCourseData(json).rules

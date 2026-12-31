@@ -998,6 +998,7 @@ local function EncodeSave(save)
 	save.map = game.GetMap()
 	save.mapversion = game.GetMapVersion()
 	save.authortime = unchanged and loadedcourse.authortime or nil
+	save.addons = unchanged and loadedcourse.addons or nil
 
 	return Beatrun_EncodeCourse(save, unchanged and loadedcourse.inner or nil)
 end
@@ -1576,6 +1577,7 @@ function Beatrun_ReadCourse(data, id)
 		inner = raw.inner,
 		speed = speed,
 		authortime = course.authortime,
+		addons = course.addons,
 		mapchanged = course.map == game.GetMap() and course.mapversion ~= nil and course.mapversion ~= game.GetMapVersion()
 	}
 

@@ -599,19 +599,23 @@ net.Receive("BuildMode_Autosave", function()
 	end
 end)
 
-local function AddAuthorTime(json)
+-- Only the client knows these
+local function AddLocalInfo(json)
 	local course, courseid = Beatrun_DecodeCourse(json)
-	local time = course and Beatrun_LocalTime(courseid)
-	if not time or course.authortime and course.authortime <= time then return json end
+	if not course then return json end
 
-	course.authortime = time
+	local time = Beatrun_LocalTime(courseid)
+	if time and time < (course.authortime or math.huge) then course.authortime = time end
+
+	-- The old ones stay: the course can have things from addons that aren't installed here
+	course.addons = Beatrun_ValidateAddons(table.Add(Beatrun_ValidateAddons(course.addons), Beatrun_FindAddons(course)))
 
 	return Beatrun_EncodeCourse(course, course.inner)
 end
 
 function SaveCourse(name, speed, callback)
 	RequestCourse(name, speed, function(json)
-		json = AddAuthorTime(json)
+		json = AddLocalInfo(json)
 
 		local id = util.CRC(json)
 		local dir = string.format("beatrun/courses/%s/", game.GetMap())

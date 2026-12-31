@@ -72,6 +72,7 @@ local COURSE_MAX_ELEMENTS = 4096
 local COURSE_MAX_CHECKPOINTS = 512
 local COURSE_MAX_SPAWNABLES = 256
 local COURSE_MAX_COORD = 65536
+local COURSE_MAX_ADDONS = 50
 -- A net message can't be bigger than 64 KB, so courses are sent in parts
 local COURSE_CHUNK_SIZE = 32000
 local COURSE_MAX_CHUNKS = 64
@@ -210,6 +211,7 @@ function Beatrun_EncodeCourse(course, inner)
 		map = course.map,
 		mapversion = course.mapversion,
 		authortime = course.authortime,
+		addons = course.addons and #course.addons > 0 and course.addons or nil,
 		course = inner
 	})
 end
@@ -228,6 +230,23 @@ function Beatrun_UnpackCourse(data)
 		speed = data[7],
 		spawnables = data[8]
 	}
+end
+
+-- Workshop ids, they are too big for numbers
+function Beatrun_ValidateAddons(raw)
+	local out, seen = {}, {}
+	if not istable(raw) then return out end
+
+	for _, id in ipairs(raw) do
+		if #out >= COURSE_MAX_ADDONS then break end
+
+		if isstring(id) and #id <= 20 and string.match(id, "^%d+$") and not seen[id] then
+			seen[id] = true
+			table.insert(out, id)
+		end
+	end
+
+	return out
 end
 
 -- Courses come from other players through the database, so nothing in them is trusted:
@@ -273,6 +292,7 @@ function Beatrun_ValidateCourse(raw)
 		map = isstring(raw.map) and raw.map ~= "" and #raw.map <= 64 and raw.map or nil,
 		mapversion = isnumber(raw.mapversion) and raw.mapversion or nil,
 		authortime = isnumber(raw.authortime) and raw.authortime > 0 and raw.authortime <= 86400 and raw.authortime or nil,
+		addons = Beatrun_ValidateAddons(raw.addons),
 		pos = raw.pos,
 		ang = math.NormalizeAngle(ang),
 		name = isstring(raw.name) and string.sub(raw.name, 1, 128) or "",
@@ -337,6 +357,7 @@ function Beatrun_DecodeCourse(json)
 		raw.map = data.map
 		raw.mapversion = data.mapversion
 		raw.authortime = data.authortime
+		raw.addons = data.addons
 	end
 
 	return raw, util.CRC(inner)
