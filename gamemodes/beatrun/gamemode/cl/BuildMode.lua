@@ -818,6 +818,8 @@ net.Receive("BuildMode_Deleted", function()
 	local text = language.GetPhrase("beatrun.buildmode.deleted"):format(net.ReadUInt(16))
 
 	BeatrunUI.Notify(text, NOTIFY_UNDO, 6, "deleted" .. seq, { text = "#beatrun.buildmode.hint.undo", onClick = function() Undo(seq) end })
+
+	timer.Simple(0.1, LoadCheckpoints)
 end)
 
 -- By the action's id from BuildModeKeys.lua

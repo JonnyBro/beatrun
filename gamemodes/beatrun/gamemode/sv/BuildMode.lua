@@ -646,11 +646,43 @@ function BuildModeRestartSpawnables(ply)
 	end)
 end
 
--- Numbers them from 1 without gaps, with num the others shift to make room for ent
-local function OrderCheckpoints(ent, num)
+local function SortedCheckpoints()
 	local cps = ents.FindByClass("tt_cp")
 
 	table.sort(cps, function(a, b) return a:GetCPNum() < b:GetCPNum() end)
+
+	return cps
+end
+
+-- The checkpoint every running player goes to. Nobody has passed anything before the first one, so it's always the first
+local function RunTargets()
+	local cps = SortedCheckpoints()
+	local targets = {}
+
+	for _, ply in ipairs(player.GetAll()) do
+		local num = ply:GetNW2Int("CPNum", 1)
+		if ply.BuildMode or num <= 1 then continue end
+
+		targets[ply] = NULL
+
+		for _, cp in ipairs(cps) do
+			if cp:GetCPNum() >= num then
+				targets[ply] = cp
+
+				break
+			end
+		end
+	end
+
+	return targets
+end
+
+-- Numbers them from 1 without gaps, with num the others shift to make room for ent.
+-- Players in the middle of a run keep their next checkpoint, or they would wait for a wrong number
+local function OrderCheckpoints(ent, num, targets)
+	targets = targets or RunTargets()
+
+	local cps = SortedCheckpoints()
 
 	if ent then
 		table.RemoveByValue(cps, ent)
@@ -664,7 +696,22 @@ local function OrderCheckpoints(ent, num)
 		end
 	end
 
-	return cps
+	for ply, cp in pairs(targets) do
+		if not IsValid(ply) then continue end
+
+		-- Without a target the finish was deleted, a new one will get this number
+		local target = IsValid(cp) and cp:GetCPNum() or #cps + 1
+
+		if ply:GetNW2Int("CPNum", 1) ~= target then
+			ply:SetNW2Int("CPNum", target)
+			ply:SendLua("CheckpointNumber = " .. target)
+		end
+	end
+end
+
+local function RenumberCheckpoints(targets)
+	OrderCheckpoints(nil, nil, targets)
+	LoadCheckpoints()
 end
 
 -- get returns nil if the entity doesn't have the property
@@ -710,11 +757,12 @@ local PROPERTIES = {
 		get = function(ent)
 			if ent.GetCPNum then return ent:GetCPNum() end
 		end,
-		set = OrderCheckpoints
+		set = function(ent, value) OrderCheckpoints(ent, value) end
 	}
 }
 
 local function ApplyOperation(ply, action)
+	local targets = action.op == "restore" and RunTargets() or nil
 	local inverse = { label = action.label }
 	local count = 0
 
@@ -750,7 +798,7 @@ local function ApplyOperation(ply, action)
 
 				for _, cp in ipairs(cps) do taken = taken or cp:GetCPNum() == snap.cpnum end
 
-				-- A playtest has closed the gap since then
+				-- The gap was closed after deleting it
 				if taken then
 					for _, cp in ipairs(cps) do
 						if cp:GetCPNum() >= snap.cpnum then cp:SetCPNum(cp:GetCPNum() + 1) end
@@ -828,7 +876,8 @@ local function ApplyOperation(ply, action)
 		end
 	end
 
-	timer.Simple(0, LoadCheckpoints)
+	-- Removed entities are gone only in the next tick
+	timer.Simple(0, function() RenumberCheckpoints(targets) end)
 
 	return inverse, count
 end
@@ -1099,8 +1148,7 @@ net.Receive("BuildMode_Play", function(len, ply)
 
 	UpdateSpawn()
 
-	OrderCheckpoints()
-	LoadCheckpoints()
+	RenumberCheckpoints()
 
 	BuildMode_Toggle(ply, true)
 
@@ -1248,6 +1296,8 @@ net.Receive("BuildMode_Delete", function(len, ply)
 	end
 
 	if #removed == 0 then return end
+
+	timer.Simple(0, RenumberCheckpoints)
 
 	net.Start("BuildMode_Deleted")
 		net.WriteUInt(PushUndo(ply, { kind = "remove", items = removed }), 32)
