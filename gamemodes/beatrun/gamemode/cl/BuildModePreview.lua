@@ -113,6 +113,7 @@ local function CreateDummy(class)
 	dummy.offset = 0
 
 	if class == "br_swingpipe" then dummy:SetMaterial("medge/redbrickvertex") end
+	if class == "br_jumppad" then dummy:SetMaterial("medge/redplainplastervertex") end
 	if class == "br_swingbar" then dummy:SetColor(Color(255, 0, 0)) end
 
 	dummy.GetStartPos = function(self) return self:GetPos() end

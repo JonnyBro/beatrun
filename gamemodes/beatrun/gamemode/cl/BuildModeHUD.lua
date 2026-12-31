@@ -121,18 +121,23 @@ local CATEGORIES = {
 	{ key = "custom", label = "#beatrun.buildmode.cat.custom" }
 }
 
-local ENTITY_ICONS = {
-	br_swingbar = Material("vgui/editor/swingbar.png", "smooth mips"),
-	br_swingpipe = Material("vgui/editor/swingpipe.png", "smooth mips"),
-	br_zipline = Material("vgui/editor/zipline.png", "smooth mips"),
-	br_ladder = Material("vgui/editor/ladder.png", "smooth mips"),
-	br_balance = Material("vgui/editor/balance.png", "smooth mips"),
-	br_laser = Material("vgui/editor/laser.png", "smooth mips"),
-	br_swingrope = Material("vgui/editor/swingrope.png", "smooth mips"),
-	br_mat = Material("vgui/editor/mat.png", "smooth mips"),
-	tt_cp = Material("vgui/editor/checkpoint.png", "smooth mips"),
-	br_hookpoint = Material("sprites/sent_ball.vmt")
-}
+local ICON_SIZE = 24
+local ENTITY_ICONS = {}
+
+for class, name in pairs({
+	br_swingbar = "swingbar",
+	br_swingpipe = "swingpipe",
+	br_zipline = "zipline",
+	br_ladder = "ladder",
+	br_balance = "balance",
+	br_laser = "laser",
+	br_swingrope = "swingrope",
+	br_mat = "mat",
+	br_hookpoint = "hookpoint",
+	br_jumppad = "jumppad",
+	br_spawn = "spawn",
+	tt_cp = "checkpoint"
+}) do ENTITY_ICONS[class] = Material("vgui/editor/" .. name .. ".png") end
 
 local ENTITY_NAMES = {
 	br_zipline = "#beatrun.buildmode.zipline",
@@ -538,6 +543,8 @@ local function PropertyRows(ent)
 		Number("length", { { "length", nil, function() return ent:GetLadderHeight() + 75 end } })
 	elseif class == "br_balance" then
 		Number("length", { { "length", nil, function() return ent:GetBalanceLength() end } })
+	elseif class == "br_jumppad" then
+		Number("power", { { "power", nil, function() return ent:GetPower() end } })
 	elseif class == "tt_cp" then
 		Number("number", { { "cpnum", nil, function() return ent:GetCPNum() end } })
 		Toggle("tall", function() return ent:GetTall() end, function() SetProperty({ ent }, "tall", ent:GetTall() and 0 or 1) end)
@@ -993,7 +1000,16 @@ local function BuildPalette()
 			if item then
 				local icon = ItemIcon(item)
 
-				if icon then
+				if icon and icon == ENTITY_ICONS[item.id] then
+					local iconsize = w - S(6)
+					iconsize = iconsize - iconsize % ICON_SIZE
+
+					local offset = math.floor((w - iconsize) / 2)
+
+					surface.SetDrawColor(theme.text.primary)
+					surface.SetMaterial(icon)
+					surface.DrawTexturedRect(offset, offset, iconsize, iconsize)
+				elseif icon then
 					surface.SetDrawColor(255, 255, 255)
 					surface.SetMaterial(icon)
 					surface.DrawTexturedRect(S(3), S(3), w - S(6), h - S(6))
@@ -1150,7 +1166,6 @@ local function ToggleDock(name)
 end
 
 -- Icons are from pixelarticons, (c) 2019 Gerrit Halfmann, MIT license
-local ICON_SIZE = 24
 
 local function BuildToolbar()
 	local panel = Root()

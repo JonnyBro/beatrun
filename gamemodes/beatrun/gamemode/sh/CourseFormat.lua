@@ -14,6 +14,9 @@ entsavefunc = {
 	br_swingrope = function(self, tbl)
 		tbl.StartPos = self:GetPos()
 		tbl.EndPos = self:GetEndPos()
+	end,
+	br_jumppad = function(self, tbl)
+		tbl.Power = self:GetPower()
 	end
 }
 
@@ -56,8 +59,13 @@ entreadfunc = {
 		self:SetEndPos(tbl.EndPos)
 
 		return true
+	end,
+	br_jumppad = function(self, tbl)
+		self:SetPower(tbl.Power)
 	end
 }
+
+JUMPPAD_MIN_POWER, JUMPPAD_MAX_POWER = 100, 3000
 
 COURSE_MAX_SIZE = 16 * 1024 * 1024
 local COURSE_MAX_ELEMENTS = 4096
@@ -88,6 +96,10 @@ end
 -- NaN fails both comparisons. Ladders are saved 75 units shorter, so short ones are negative
 local function IsCourseLength(v)
 	return isnumber(v) and v > -75 and v <= COURSE_MAX_COORD
+end
+
+local function IsCoursePower(v)
+	return isnumber(v) and v >= JUMPPAD_MIN_POWER and v <= JUMPPAD_MAX_POWER
 end
 
 local function CourseList(v, max, what)
@@ -123,7 +135,8 @@ local courseentfields = {
 	br_zipline = { StartPos = IsCoursePos, EndPos = IsCoursePos },
 	br_swingrope = { StartPos = IsCoursePos, EndPos = IsCoursePos },
 	br_ladder = { LadderHeight = IsCourseLength },
-	br_balance = { BalanceLength = IsCourseLength }
+	br_balance = { BalanceLength = IsCourseLength },
+	br_jumppad = { Power = IsCoursePower }
 }
 
 local function ValidateCourseEntity(v)

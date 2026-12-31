@@ -681,6 +681,12 @@ local PROPERTIES = {
 		end,
 		set = function(ent, value) ent:SetTwoWay(value ~= 0) end
 	},
+	power = {
+		get = function(ent)
+			if ent:GetClass() == "br_jumppad" then return ent:GetPower() end
+		end,
+		set = function(ent, value) ent:SetPower(math.Clamp(value, JUMPPAD_MIN_POWER, JUMPPAD_MAX_POWER)) end
+	},
 	tall = {
 		get = function(ent)
 			if ent.GetCPNum then return ent:GetTall() and 1 or 0 end

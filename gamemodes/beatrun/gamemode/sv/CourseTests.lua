@@ -138,6 +138,11 @@ local tests = {
 	{ "course from a newer version", function() return Beatrun_DecodeCourse("{\"version\":3,\"course\":\"[]\"}") == nil end },
 	{ "new course without content", function() return Beatrun_CheckCourseData("{\"version\":2,\"name\":\"Test\"}") == nil end },
 	{ "course without the newer fields", function() return Dropped({ {}, { pos }, pos, 90, "Test", {} }) == 0 end },
+	{ "jump pad", function()
+		local function Pad(power) return Dropped(Course(nil, nil, { { ent = "br_jumppad", pos = pos, ang = ang, Power = power } })) end
+
+		return Pad(500) == 0 and Pad(nil) == 1 and Pad(1e9) == 1 and Pad(0 / 0) == 1
+	end },
 	{ "short ladder", function() return Dropped(Course(nil, nil, { Ladder(-20) })) == 0 end },
 	{ "huge ladder", function() return Dropped(Course(nil, nil, { Ladder(1e9) })) == 1 end },
 	{ "NaN ladder", function() return Dropped(Course(nil, nil, { Ladder(0 / 0) })) == 1 end },
