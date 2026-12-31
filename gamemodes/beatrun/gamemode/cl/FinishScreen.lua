@@ -42,6 +42,26 @@ local function PickRows(splits, best)
 	return rows
 end
 
+local function ExtraLines(time, best, count)
+	local lines = {}
+	local ideal = Beatrun_IdealTime(count)
+
+	if ideal and ideal < math.min(time, best or time) - 0.001 then table.insert(lines, { L("beatrun.finish.ideal"):format(TimeText(ideal)), color_muted }) end
+
+	local medal = Beatrun_GetMedal(time, Course_AuthorTime)
+	if medal then table.insert(lines, { L("beatrun.finish.medal"):format(L("beatrun.medal." .. BeatrunMedals[medal].id)), BeatrunMedals[medal].color }) end
+
+	local nextmedal = math.min(medal or 5, Beatrun_GetMedal(best, Course_AuthorTime) or 5) - 1
+
+	if Course_AuthorTime > 0 and nextmedal > 0 then
+		local name = L("beatrun.medal." .. BeatrunMedals[nextmedal].id)
+
+		table.insert(lines, { L("beatrun.finish.nextmedal"):format(name, TimeText(Beatrun_MedalTime(nextmedal, Course_AuthorTime))), color_muted })
+	end
+
+	return lines
+end
+
 hook.Add("BeatrunFinish", "FinishScreen", function(time, splits, best, besttime)
 	result = {
 		course = Course_ID,
@@ -49,6 +69,7 @@ hook.Add("BeatrunFinish", "FinishScreen", function(time, splits, best, besttime)
 		best = best and besttime,
 		rows = PickRows(splits, best),
 		count = #splits,
+		extra = ExtraLines(time, best and besttime, #splits),
 		hideat = CurTime() + SHOW_TIME
 	}
 
@@ -92,7 +113,7 @@ hook.Add("HUDPaint", "FinishScreen", function()
 	local pad, rowH = S(14), S(28)
 	local trimmed = #result.rows < result.count
 	local w = S(460)
-	local h = pad * 2 + rowH * (#result.rows + 3 + (trimmed and 1 or 0) + (canStop and 1 or 0))
+	local h = pad * 2 + rowH * (#result.rows + #result.extra + 3 + (trimmed and 1 or 0) + (canStop and 1 or 0))
 	local x, y = (ScrW() - w) / 2, ScrH() * 0.36
 	local rowY = y + pad + rowH / 2
 
@@ -128,6 +149,8 @@ hook.Add("HUDPaint", "FinishScreen", function()
 	if trimmed then Line(L("beatrun.finish.trimmed"):format(#result.rows, result.count), color_muted) end
 
 	Row(L("beatrun.finish.total"), result.time, result.best, color_white)
+	for _, line in ipairs(result.extra) do Line(line[1], line[2]) end
+
 	Line(Hints(), color_muted)
 	if canStop then Line("[BACKSPACE] " .. L("beatrun.coursesmenu.localpage.freeplay"), color_muted) end
 

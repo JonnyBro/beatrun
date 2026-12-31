@@ -208,6 +208,7 @@ function Beatrun_EncodeCourse(course, inner)
 		name = course.name,
 		map = course.map,
 		mapversion = course.mapversion,
+		authortime = course.authortime,
 		course = inner
 	})
 end
@@ -270,6 +271,7 @@ function Beatrun_ValidateCourse(raw)
 		version = raw.version,
 		map = isstring(raw.map) and raw.map ~= "" and #raw.map <= 64 and raw.map or nil,
 		mapversion = isnumber(raw.mapversion) and raw.mapversion or nil,
+		authortime = isnumber(raw.authortime) and raw.authortime > 0 and raw.authortime <= 86400 and raw.authortime or nil,
 		pos = raw.pos,
 		ang = math.NormalizeAngle(ang),
 		name = isstring(raw.name) and string.sub(raw.name, 1, 128) or "",
@@ -332,6 +334,7 @@ function Beatrun_DecodeCourse(json)
 		raw.name = data.name
 		raw.map = data.map
 		raw.mapversion = data.mapversion
+		raw.authortime = data.authortime
 	end
 
 	return raw, util.CRC(inner)

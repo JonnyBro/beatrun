@@ -138,6 +138,15 @@ local tests = {
 	{ "course from a newer version", function() return Beatrun_DecodeCourse("{\"version\":3,\"course\":\"[]\"}") == nil end },
 	{ "new course without content", function() return Beatrun_CheckCourseData("{\"version\":2,\"name\":\"Test\"}") == nil end },
 	{ "course without the newer fields", function() return Dropped({ {}, { pos }, pos, 90, "Test", {} }) == 0 end },
+	{ "author time", function()
+		local function Read(time) return Beatrun_CheckCourseData(Beatrun_EncodeCourse({ name = "New", authortime = time }, util.TableToJSON(Course()))).authortime end
+
+		return math.abs(Read(1234.567) - 1234.567) < 0.0005 and Read(-1) == nil and Read(1e9) == nil and Read("43") == nil
+	end },
+	{ "medals", function()
+		return Beatrun_GetMedal(50, 50) == 1 and Beatrun_GetMedal(53, 50) == 2 and Beatrun_GetMedal(53.1, 50) == 3 and Beatrun_GetMedal(75, 50) == 4
+			and Beatrun_GetMedal(75.1, 50) == nil and Beatrun_GetMedal(2.4, 2.06) == 3 and Beatrun_GetMedal(50, 0) == nil and Beatrun_GetMedal(nil, 50) == nil
+	end },
 	{ "jump pad", function()
 		local function Pad(power) return Dropped(Course(nil, nil, { { ent = "br_jumppad", pos = pos, ang = ang, Power = power } })) end
 

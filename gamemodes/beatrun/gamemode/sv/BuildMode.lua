@@ -39,6 +39,7 @@ function Course_Sync(ply)
 		net.WriteString(Course_Name)
 		net.WriteString(Course_ID)
 		net.WriteInt(Course_Speed, 11)
+		net.WriteDouble(Course_AuthorTime)
 	if ply then net.Send(ply) else net.Broadcast() end
 end
 
@@ -57,6 +58,7 @@ function Course_Stop(len, ply)
 	Course_Name = ""
 	Course_ID = ""
 	Course_Speed = 0
+	Course_AuthorTime = 0
 
 	for _, plr in ipairs(player.GetAll()) do
 		BuildMode_Exit(plr)
@@ -941,6 +943,7 @@ local function EncodeSave(save)
 
 	save.map = game.GetMap()
 	save.mapversion = game.GetMapVersion()
+	save.authortime = unchanged and loadedcourse.authortime or nil
 
 	return Beatrun_EncodeCourse(save, unchanged and loadedcourse.inner or nil)
 end
@@ -1483,11 +1486,13 @@ function Beatrun_ReadCourse(data, id)
 	Course_Name = name
 	Course_ID = id
 	Course_Speed = speed
+	Course_AuthorTime = course.authortime or 0
 
 	loadedcourse = {
 		id = id,
 		inner = raw.inner,
 		speed = speed,
+		authortime = course.authortime,
 		mapchanged = course.map == game.GetMap() and course.mapversion ~= nil and course.mapversion ~= game.GetMapVersion()
 	}
 

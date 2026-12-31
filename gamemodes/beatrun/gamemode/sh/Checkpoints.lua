@@ -486,9 +486,9 @@ function SaveCheckpointTime()
 	file.Write(dir .. Course_ID .. ".txt", times)
 end
 
-function LoadCheckpointTime()
+function LoadCheckpointTime(id)
 	local dir = "beatrun/times/" .. game.GetMap() .. "/"
-	local times = file.Read(dir .. Course_ID .. ".txt")
+	local times = file.Read(dir .. (id or Course_ID) .. ".txt")
 	times = times and util.JSONToTable(times)
 
 	return times or nil

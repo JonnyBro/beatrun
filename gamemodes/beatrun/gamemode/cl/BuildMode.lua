@@ -599,8 +599,20 @@ net.Receive("BuildMode_Autosave", function()
 	end
 end)
 
+local function AddAuthorTime(json)
+	local course, courseid = Beatrun_DecodeCourse(json)
+	local time = course and Beatrun_LocalTime(courseid)
+	if not time or course.authortime and course.authortime <= time then return json end
+
+	course.authortime = time
+
+	return Beatrun_EncodeCourse(course, course.inner)
+end
+
 function SaveCourse(name, speed, callback)
 	RequestCourse(name, speed, function(json)
+		json = AddAuthorTime(json)
+
 		local id = util.CRC(json)
 		local dir = string.format("beatrun/courses/%s/", game.GetMap())
 
@@ -697,6 +709,7 @@ net.Receive("BuildMode_Sync", function()
 	local name = net.ReadString()
 	local id = net.ReadString()
 	local speed = net.ReadInt(11)
+	local authortime = net.ReadDouble()
 
 	Course_StartPos:SetUnpacked(x, y, z)
 
@@ -704,6 +717,7 @@ net.Receive("BuildMode_Sync", function()
 	Course_Name = name
 	Course_ID = id or Course_ID
 	Course_Speed = speed
+	Course_AuthorTime = authortime
 end)
 
 function BuildModeCanSelect(ent)

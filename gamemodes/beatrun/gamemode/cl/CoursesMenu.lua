@@ -790,6 +790,8 @@ local function ToMenuCourse(data)
 		runsCount = data.runsCount or 0,
 		elementsCount = data.elementsCount or 0,
 		revision = data.revision or 1,
+		crc = data.crc,
+		authorTime = data.authorTime,
 		players = data.players or 0,
 		checkpoints = data.checkpoints,
 		bestTime = data.bestTime,
@@ -1027,6 +1029,34 @@ local function MakeRow(parent, height)
 	return row
 end
 
+-- From pixelarticons, (c) 2019 Gerrit Halfmann, MIT license
+local medalicon = Material("vgui/medal.png")
+
+local function AddMedal(name, id, authortime)
+	if not isstring(id) or not string.match(id, "^%d+$") then return end
+
+	local medal = BeatrunMedals[Beatrun_GetMedal(Beatrun_LocalTime(id), tonumber(authortime))]
+	if not medal then return end
+
+	local icon = vgui.Create("DPanel", name)
+	icon:SetTooltip(L("beatrun.finish.medal"):format(L("beatrun.medal." .. medal.id)))
+	icon.Paint = function(self, w, h)
+		surface.SetDrawColor(medal.color)
+		surface.SetMaterial(medalicon)
+		surface.DrawTexturedRect(0, 0, w, h)
+	end
+
+	-- Labels ignore the mouse, the tooltip needs it
+	name:SetMouseInputEnabled(true)
+
+	name.PerformLayout = function(self, w, h)
+		local size = h > 24 and h - h % 24 or h
+
+		icon:SetSize(size, size)
+		icon:SetPos(math.min(self:GetTextSize() + S(10), w - size), math.floor((h - size) / 2))
+	end
+end
+
 local function MakeRowButton(row, text, style, onClick)
 	local btn = MakeButton(row, text, style)
 	btn:SetWide(math.max(btn:GetWide(), S(110)))
@@ -1127,7 +1157,7 @@ local function AddLocalCourses(scroll, path, files, isAutosave)
 	for _, filename in ipairs(files) do
 		local raw = file.Read(path .. filename, "DATA")
 		local data = raw and (util.Decompress(raw) or raw)
-		local course = Beatrun_DecodeCourse(data)
+		local course, courseid = Beatrun_DecodeCourse(data)
 		local isReadable = course ~= nil and isstring(course.name)
 		local otherMap = isReadable and isstring(course.map) and string.lower(course.map) ~= string.lower(currentMap) and course.map or nil
 		local row = MakeRow(scroll, 64)
@@ -1170,6 +1200,7 @@ local function AddLocalCourses(scroll, path, files, isAutosave)
 
 		local name = MakeLabel(row, isReadable and course.name or "#beatrun.coursesmenu.localpage.broken", "BeatrunUI", isReadable and CurrentTheme().text.primary or CurrentTheme().text.muted)
 		name:Dock(TOP)
+		if course then AddMedal(name, courseid, course.authortime) end
 
 		local id = MakeLabel(row, isAutosave and os.date("%Y-%m-%d %H:%M", tonumber(string.match(filename, "%d+"))) or string.upper(string.StripExtension(filename)), "BeatrunUISmall", CurrentTheme().text.muted)
 		id:Dock(TOP)
@@ -1331,7 +1362,10 @@ local function BuildCodeCourseCard(parent, v)
 	stats:Dock(TOP)
 	stats:DockMargin(0, S(8), 0, 0)
 
-	local record = MakeLabel(card, v.bestTime and L("beatrun.coursesmenu.codepage.record"):format(string.FormattedTime(v.bestTime, "%02i:%02i:%03i")) or L("beatrun.coursesmenu.codepage.norecord"), "BeatrunUI")
+	local recordText = v.bestTime and L("beatrun.coursesmenu.codepage.record"):format(string.FormattedTime(v.bestTime, "%02i:%02i:%03i")) or L("beatrun.coursesmenu.codepage.norecord")
+	if v.authorTime then recordText = recordText .. "  |  " .. L("beatrun.coursesmenu.codepage.authortime"):format(string.FormattedTime(v.authorTime, "%02i:%02i:%03i")) end
+
+	local record = MakeLabel(card, recordText, "BeatrunUI")
 	record:Dock(TOP)
 	record:DockMargin(0, S(4), 0, 0)
 
@@ -1507,6 +1541,7 @@ local function BuildOnlineEntry(v)
 
 	local name = MakeLabel(row, v.name, "BeatrunUILarge")
 	name:Dock(TOP)
+	AddMedal(name, v.crc, v.authorTime)
 
 	local codeRow = vgui.Create("DPanel", row)
 	codeRow:SetTall(draw.GetFontHeight("BeatrunUI"))
@@ -1580,6 +1615,7 @@ local function BuildProfileCourses(scroll, myCourses)
 
 		local name = MakeLabel(row, v.name, "BeatrunUI")
 		name:Dock(TOP)
+		AddMedal(name, v.crc, v.authorTime)
 
 		local info = MakeLabel(row, v.code .. "  |  " .. v.mapName .. "  |  " .. L("beatrun.coursesmenu.version"):format(v.revision) .. "  |  " .. L("beatrun.coursesmenu.downloads"):format(v.downloadCount), "BeatrunUISmall", CurrentTheme().text.muted)
 		info:Dock(TOP)
