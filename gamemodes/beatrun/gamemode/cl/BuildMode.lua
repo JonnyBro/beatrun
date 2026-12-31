@@ -710,6 +710,7 @@ net.Receive("BuildMode_Sync", function()
 	local id = net.ReadString()
 	local speed = net.ReadInt(11)
 	local authortime = net.ReadDouble()
+	local isNew = id ~= Course_ID
 
 	Course_StartPos:SetUnpacked(x, y, z)
 
@@ -718,6 +719,9 @@ net.Receive("BuildMode_Sync", function()
 	Course_ID = id or Course_ID
 	Course_Speed = speed
 	Course_AuthorTime = authortime
+	Course_Rules = Beatrun_ValidateRules(util.JSONToTable(net.ReadString()))
+
+	if isNew then Beatrun_NotifyRules() end
 end)
 
 function BuildModeCanSelect(ent)
@@ -1148,16 +1152,15 @@ buildmodeinputsmouse = {
 
 		if BuildModeIndex == 0 and not camcontrol then
 			local ent, point = PickEntity()
-			local shift = input.IsKeyDown(KEY_LSHIFT)
+			local ctrl = input.IsKeyDown(KEY_LCONTROL)
 
-			-- Ctrl starts a box even on top of an object
-			if ent and not input.IsKeyDown(KEY_LCONTROL) then pressed = { ent = ent, point = point, x = mousex, y = mousey } end
+			if ent then pressed = { ent = ent, point = point, x = mousex, y = mousey, ctrl = ctrl } end
 
-			-- With Shift or on a selected object it isn't clear yet if it's a click or a drag
-			if pressed and (shift or buildmode_selected[ent]) then return end
+			-- With Ctrl, Shift or on a selected object it isn't clear yet if it's a click or a drag
+			if ent and (ctrl or input.IsKeyDown(KEY_LSHIFT) or buildmode_selected[ent]) then return end
 
-			if not shift then table.Empty(buildmode_selected) end
-			if ent then buildmode_selected[ent] = not buildmode_selected[ent] or nil end
+			if not ctrl then table.Empty(buildmode_selected) end
+			if ent then buildmode_selected[ent] = true end
 		end
 	end,
 	[MOUSE_RIGHT] = function()
@@ -1312,9 +1315,11 @@ local function CheckObjectDrag()
 	if not IsValid(ent) or camcontrol or dragging or BuildModeIndex ~= 0 then
 		pressed = nil
 	elseif not mousedown then
+		local ctrl = pressed.ctrl
+
 		pressed = nil
 
-		if input.IsKeyDown(KEY_LSHIFT) then
+		if ctrl then
 			buildmode_selected[ent] = not buildmode_selected[ent] or nil
 		else
 			table.Empty(buildmode_selected)
@@ -1322,9 +1327,14 @@ local function CheckObjectDrag()
 			buildmode_selected[ent] = true
 		end
 	elseif math.abs(pressed.x - mousex) > 5 or math.abs(pressed.y - mousey) > 5 then
-		buildmode_selected[ent] = true
+		-- With Ctrl it's a box even on top of an object
+		if not pressed.ctrl then
+			if not buildmode_selected[ent] then table.Empty(buildmode_selected) end
 
-		BuildModeGizmoGrab(pressed.point)
+			buildmode_selected[ent] = true
+
+			BuildModeGizmoGrab(pressed.point)
+		end
 
 		pressed = nil
 	end
@@ -1371,7 +1381,7 @@ function BuildModeDrag()
 
 					if xcheck and ycheck then
 						buildmode_selected[v] = true
-					elseif not input.IsKeyDown(KEY_LSHIFT) then
+					elseif not input.IsKeyDown(KEY_LCONTROL) then
 						buildmode_selected[v] = nil
 					end
 				end

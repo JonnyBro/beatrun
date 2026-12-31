@@ -1277,6 +1277,8 @@ local function BuildToolbar()
 		Tool("help", "#beatrun.buildmode.action.help", "help", function() BuildModeToggleHelp() end)
 	}
 
+	table.insert(right, Tool("rules", "#beatrun.rules.title", nil, BuildModeOpenRules, { active = function() return next(Course_Rules) ~= nil end }))
+
 	if not game.SinglePlayer() and LocalPlayer():IsSuperAdmin() then
 		table.insert(right, Tool("builders", "#beatrun.buildmode.invite.title", nil, BuildModeOpenInvites))
 	end
@@ -1346,7 +1348,7 @@ local HINTS = {
 		{ "{highlight}", "#beatrun.buildmode.hint.highlight" },
 		{ "{delete}", "#beatrun.buildmode.hint.delete" },
 		{ "{ai}", "#beatrun.buildmode.hint.toggleai" },
-		{ "SHIFT+{lmb}", "#beatrun.buildmode.hint.addselect" },
+		{ "CTRL+{lmb}", "#beatrun.buildmode.hint.addselect" },
 		{ "{undo}", "#beatrun.buildmode.hint.undo" },
 		{ "{redo}", "#beatrun.buildmode.hint.redo" }
 	},
@@ -1455,7 +1457,7 @@ local HELP = {
 		title = "#beatrun.buildmode.help.selection",
 		keys = {
 			{ "#beatrun.buildmode.key.lmb", "#beatrun.buildmode.hint.select" },
-			{ "SHIFT+{lmb}", "#beatrun.buildmode.hint.addselect" },
+			{ "CTRL+{lmb}", "#beatrun.buildmode.hint.addselect" },
 			{ "#beatrun.buildmode.key.drag", "#beatrun.buildmode.hint.dragobject" },
 			{ "CTRL+{drag}", "#beatrun.buildmode.hint.boxselect" },
 			{ "{selectall}", "#beatrun.buildmode.hint.selectall" },
