@@ -30,7 +30,7 @@ local function WrapText(text, font, width)
 end
 
 local function ShowCourseSaveMenu(data, warnings)
-	local frame = Courses.CreatePopup("#beatrun.coursesmenu.localpage.savecourse", 460, 400)
+	local frame = Courses.CreatePopup("#beatrun.coursesmenu.localpage.savecourse", 660, 400)
 	local hasKey = Courses.GetToken() ~= nil
 	local padL, padT, padR, padB = frame:GetDockPadding()
 	local width = frame:GetWide() - padL - padR

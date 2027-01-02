@@ -51,8 +51,10 @@ local function BuildNowBar(panel)
 
 	local state
 
+	local function IsEdited() return GetGlobal2Int("BREditSeq") ~= GetGlobal2Int("BRCleanSeq") end
+
 	local function State()
-		return string.format("%s %s %s %s", Course_Name, tostring(BuildMode), #buildmode_placed > 0, LocalPlayer():GetNW2Bool("BRCanBuild"))
+		return string.format("%s %s %s %s", Course_Name, tostring(BuildMode), IsEdited(), LocalPlayer():GetNW2Bool("BRCanBuild"))
 	end
 
 	local function Rebuild()
@@ -70,7 +72,7 @@ local function BuildNowBar(panel)
 				if IsValid(Courses.Frame) then Courses.Frame:Close() end
 			end)
 
-			if running or BuildMode or #buildmode_placed > 0 then
+			if running or BuildMode or IsEdited() then
 				Courses.MakeRowButton(bar, "#beatrun.coursesmenu.localpage.savecourse", "secondary", function() Courses.OpenCourseSaveMenu() end)
 			end
 		end
