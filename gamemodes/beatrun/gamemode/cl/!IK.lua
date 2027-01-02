@@ -172,7 +172,6 @@ local function IsDescendant(ent, bone, ancestor)
 	return false
 end
 
--- The bone and everything under it
 function BeatrunIK.GetSubtree(ent, bone)
 	local bones = {}
 

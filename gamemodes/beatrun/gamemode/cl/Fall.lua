@@ -55,7 +55,7 @@ local function FallEffect()
 		CamShakeMult = math.Approach(csm, 3, FrameTime() * 1.5)
 		DrawMaterialOverlay("effects/fall_warp", CamShakeMult * 0.025)
 
-		if blurpass >= 1 then return end -- DrawToyTown(math.Truncate(blurpass), ScrH()*blurpass)
+		if blurpass >= 1 then return end
 
 		if CurTime() > nextbeat then
 			nextbeat = CurTime() + math.Clamp(0.5 / vel, 0.3, 0.5)

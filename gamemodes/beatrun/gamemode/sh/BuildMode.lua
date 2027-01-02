@@ -108,7 +108,6 @@ function BuildModeCustomPropMat(prop)
 	end
 end
 
--- The preview on the client and the move on the server
 function BuildModeTransform(pos, ang, pivot, axis, deg, delta)
 	if deg ~= 0 then
 		local rotation = Angle()

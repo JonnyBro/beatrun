@@ -85,7 +85,6 @@ hook.Add("BeatrunCheckpoint", "BuildModeTrail", function(num, split, total)
 	end
 end)
 
--- The time since the start and since the previous checkpoint
 function BuildModeSplitText(cp)
 	local time = splits[cp]
 	if not time then return "" end

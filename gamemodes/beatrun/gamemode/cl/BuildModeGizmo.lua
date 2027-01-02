@@ -165,7 +165,6 @@ local function AddSelection()
 	if active.part == PART_ALL then active.mins, active.maxs = BuildModePropsBox(active.ents) end
 end
 
--- Returns true if the click was on the gizmo
 function BuildModeGizmoPress()
 	if not hovered then return false end
 
@@ -200,7 +199,6 @@ function BuildModeGizmoPress()
 	return true
 end
 
--- Drags the selection by a point on an object, without the gizmo
 function BuildModeGizmoGrab(point)
 	local campos, _, camang = BuildModeGetCamera()
 	-- From the side the floor plane is almost a line, so it moves across the screen instead
@@ -350,7 +348,6 @@ end
 
 local nextdrop = 0
 
--- The selection falls as one piece
 function BuildModeDropToFloor()
 	-- A second press before the server answers would drop it through the floor
 	if CurTime() < nextdrop then return end

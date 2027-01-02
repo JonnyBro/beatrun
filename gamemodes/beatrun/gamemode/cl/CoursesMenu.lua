@@ -17,7 +17,6 @@ local function BuildSettingsPage()
 	UI.BuildSettings(SettingsPanel)
 end
 
--- The course started last on this map, until another one is running
 local function BuildLastCourse(panel)
 	local last = Courses.GetLastCourse()
 	if not last or Course_Name ~= "" or BuildMode or not LocalPlayer():IsSuperAdmin() then return end
@@ -45,7 +44,6 @@ local function BuildLastCourse(panel)
 	Courses.AddMedal(name, last.crc, authortime)
 end
 
--- What's going on now and what can be done with it
 local function BuildNowBar(panel)
 	local bar = Courses.MakeToolbar(panel)
 	bar:Dock(BOTTOM)
@@ -96,7 +94,6 @@ local function BuildNowBar(panel)
 	Rebuild()
 end
 
--- Returns the function that shows the selected list again
 local function BuildCoursesChrome(panel)
 	BuildLastCourse(panel)
 	BuildNowBar(panel)

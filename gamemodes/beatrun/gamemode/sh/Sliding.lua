@@ -532,7 +532,7 @@ hook.Add("SetupMove", "qslide", function(ply, mv, cmd)
 		if not slippery and pos.z > ply:GetSlidingLastPos().z + 1 then
 			ply:SetSlidingTime(ply:GetSlidingTime() - 0.025)
 		elseif slippery or slidedelta < 1 and pos.z < ply:GetSlidingLastPos().z - 0.25 then
-			ply:SetSlidingTime(CT + slidetime)						 --[[ GetConVar("Beatrun_SpeedLimit"):GetInt() ]]
+			ply:SetSlidingTime(CT + slidetime)
 			ply:SetSlidingVel(math.min(mv:GetVelocity():Length() * 0.865, 450 * ply:GetOverdriveMult()))
 		end
 
@@ -679,7 +679,6 @@ hook.Add("SetupMove", "qslide", function(ply, mv, cmd)
 			ply.DiveSliding = false
 
 			if (not mv:KeyDown(IN_ATTACK2) or mv:KeyDown(IN_FORWARD)) then
-				--ply:ConCommand("-duck") -- since there is slide crouch end animations now maybe this is not needed??
 				ply:SetViewOffsetDucked(Vector(0, 0, 32))
 			elseif not ply:GetDiveSliding() then
 				ply:SetViewOffsetDucked(Vector(0, 0, 17))

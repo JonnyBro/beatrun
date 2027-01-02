@@ -165,7 +165,6 @@ end
 
 function Courses.FormatTime(time) return string.FormattedTime(time, "%02i:%02i:%03i") end
 
--- Your best time in the color of its medal
 function Courses.AddLocalTime(rows, id, authortime)
 	local time = Courses.LocalTime(id)
 	if not time then return end

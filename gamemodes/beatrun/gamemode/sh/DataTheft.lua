@@ -5,6 +5,7 @@ if SERVER then
 		if GetGlobalBool("GM_DATATHEFT") then return end
 		if Course_Name ~= "" then return end
 		if player.GetCount() < 2 then return end
+		if #ents.FindByClass("br_databank") == 0 then return end
 
 		SetGlobalBool("GM_DATATHEFT", true)
 

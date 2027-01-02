@@ -64,15 +64,12 @@ end
 local function ApplyBodyScale()
 	if not IsValid(BodyAnimMDL) then return end
 
-	-- body scale
 	local bodyscale = GetConVar("Beatrun_BodyScale"):GetFloat()
 	local bodyscalevec = Vector(bodyscale, bodyscale, bodyscale)
 
-	-- arm scale
 	local armscale = GetConVar("Beatrun_ArmBodyScale"):GetFloat()
 	local armscalevec = Vector(armscale, armscale, armscale)
 
-	-- scale main body (except arms/fingers)
 	for i = 0, BodyAnimMDL:GetBoneCount() - 1 do
 		local bonename = BodyAnimMDL:GetBoneName(i)
 		if not armbones[bonename] then BodyAnimMDL:ManipulateBoneScale(i, bodyscalevec) end
@@ -80,7 +77,6 @@ local function ApplyBodyScale()
 
 	BodyAnimHideHead()
 
-	-- scale arm model (if exists)
 	if IsValid(BodyAnimMDLarm) then
 		for i = 0, BodyAnimMDLarm:GetBoneCount() - 1 do
 			BodyAnimMDLarm:ManipulateBoneScale(i, armscalevec)
@@ -574,7 +570,6 @@ function StartBodyAnim(animtable)
 	DidDraw = false
 	angclosenuff = false
 
-	-- Apply all scaling systems after model setup
 	timer.Simple(0.5, function()
 		if not IsValid(BodyAnimMDL) then return end
 		local head_bone = ply:LookupBone("ValveBiped.Bip01_Head1")
@@ -598,7 +593,6 @@ function StartBodyAnim(animtable)
 			end
 		end
 
-		-- Apply SetModelScale to BodyAnim (root entity)
 		if IsValid(BodyAnim) then
 			BodyAnim:SetModelScale(modelscale, 0.001)
 		end
@@ -948,7 +942,7 @@ hook.Add("CreateMove", "BodyLimitMove", function(cmd)
 	end
 end)
 
-hook.Add("PostDrawOpaqueRenderables", "IgnoreZBodyAnim", function() -- (depth, sky)
+hook.Add("PostDrawOpaqueRenderables", "IgnoreZBodyAnim", function()
 	if IsValid(BodyAnimMDL) then
 		CacheLerpBodyAnim()
 

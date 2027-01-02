@@ -217,7 +217,6 @@ local function MeleeThink(ply, mv, cmd)
 				end
 
 				mv:SetVelocity(-ply.MeleeDir * 90 + Vector(0, 0, 150))
-				--mv:SetVelocity(-ply:GetForward * 90 +jumpcoilkick_knockbackUp)
 			end
 
 			local ent = tr_result.Entity
@@ -255,7 +254,6 @@ local function MeleeThink(ply, mv, cmd)
 
 				if ent:IsNPC() then
 					ent:SetActivity(ACT_FLINCH_HEAD)
-					--if ply:GetMelee() == MELEE_JUMPCOILKICK then ent:SetVelocity(ply.MeleeDir * 220 + Vector(0, 0, 50)) end
 				end
 
 				if Beatrun_BashDoor(ply, ent) then return end

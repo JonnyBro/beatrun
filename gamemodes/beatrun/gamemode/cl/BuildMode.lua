@@ -732,7 +732,6 @@ function BuildModeCanSelect(ent)
 	return IsValid(ent) and not ent:GetNW2Bool("BRProtected") and not BuildModeHidden[ent] and not BuildModeLocked[ent] and not BuildModeTakenBy(ent)
 end
 
--- Carries the selection with the cursor
 local function StartGrab()
 	if BuildModeIndex ~= 0 or dragging then return end
 
@@ -1253,7 +1252,6 @@ function BuildModeCameraThink()
 	campos:Add(dir * camspeed * (input.IsButtonDown(BuildModeFlyKey("fast")) and 3 or 1) * RealFrameTime())
 end
 
--- Turns the camera instead of the player
 function BuildModeMouse(cmd, x, y)
 	if camcontrol and not vgui.CursorVisible() then
 		local offset = orbitpivot and WorldToLocal(orbitpivot, angle_zero, campos, camang)

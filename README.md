@@ -97,6 +97,7 @@ Beatrun is an **infamous parkour gamemode for Garry's Mod**, now fully open-sour
 ### Gamemodes
 
 - **Deathmatch**, **Data Theft** and **Infection** gamemodes. Admins start them in F4 -> Gamemodes, other players can suggest one there and everyone votes.
+- Data Theft needs banks on the map. Admins place them with the **Banks** button in F4 -> Gamemodes, they're saved for each map in `data/beatrun/databanks` on the server.
 - New event menu (F2).
 - Loadouts editor with a proper weapon picker and a blacklist for random loadouts.
 - Random loadouts from **MW Base**, **ARC9**, **ARCCW**, **TFA** or from any weapon you have.

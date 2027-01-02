@@ -28,13 +28,12 @@ SWEP.Spawnable = true
 SWEP.AdminSpawnable = true
 SWEP.Category = "Beatrun"
 
--- Just don't draw the hands, we don't need 'em
 SWEP.UseHands = false
 
 SWEP.ViewModel = "models/runnerhands.mdl"
 SWEP.WorldModel = ""
 
-SWEP.ViewModelFOV = 75 --65 75
+SWEP.ViewModelFOV = 75
 
 SWEP.Primary.ClipSize = -1
 SWEP.Primary.DefaultClip = -1

@@ -20,7 +20,6 @@ function BuildModeWorldBox(pos, ang, mins, maxs)
 	return center - extent, center + extent
 end
 
--- Returns nothing if there are no props in the list
 function BuildModePropsBox(list)
 	local mins, maxs
 

@@ -519,7 +519,6 @@ local function BuildItems(body, page, items)
 	end
 end
 
--- The settings tab of the main menu
 function UI.BuildSettings(parent)
 	local isAdmin = LocalPlayer():IsAdmin()
 	local pages, query = {}, ""

@@ -264,7 +264,6 @@ local function OtherBuilders(ply)
 	return others
 end
 
--- Returns another builder who has this entity selected
 local function TakenBy(ply, ent)
 	for _, other in ipairs(OtherBuilders(ply)) do
 		if other.BuildModeSelected and other.BuildModeSelected[ent] then return other end
@@ -1465,7 +1464,6 @@ function Beatrun_ReadCourseNet(len, ply)
 	ply:ChatPrint("Couldn't load the course: " .. err)
 end
 
--- Returns true or false and the reason
 function Beatrun_ReadCourse(data, id)
 	if Beatrun_GetGamemode() then return false, "stop the current gamemode first" end
 	if not isstring(data) then return false, "no data" end
@@ -1483,7 +1481,6 @@ function Beatrun_ReadCourse(data, id)
 
 	BuildModeAutosave()
 
-	-- The course starts for everyone
 	for _, ply in ipairs(player.GetAll()) do
 		BuildMode_Exit(ply)
 	end

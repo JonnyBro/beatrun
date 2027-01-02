@@ -660,7 +660,6 @@ end
 
 local SHARED_ROWS = { position = true, angle = true, highlight = true, ai = true }
 
--- Rows of all entities together: every field and toggle gets a list of targets
 local function InspectorRows(ents)
 	local rows, bylabel = {}, {}
 
@@ -696,7 +695,6 @@ local function InspectorRows(ents)
 	return rows
 end
 
--- Returns nothing if the entities have different values
 local function CommonValue(targets)
 	local value
 
@@ -1806,7 +1804,6 @@ local function BuildObjectList()
 		if column == "hide" then return L(BuildModeHidden[ent] and "beatrun.buildmode.action.show" or "beatrun.buildmode.action.hide") end
 	end
 
-	-- Pixel icons are sharp only at their own size or a multiple of it
 	local iconsize = rowH > ICON_SIZE and rowH - rowH % ICON_SIZE or rowH
 
 	local function DrawRowIcon(name, x, top, active)
@@ -1936,7 +1933,6 @@ local function BuildObjectList()
 		list:SetTall(math.max(#rows, 1) * rowH)
 	end
 
-	-- Something selected in the scene
 	local function ScrollToSelected(index)
 		for _, row in ipairs(rows) do
 			if row.header and objectList.collapsed[row.key] then

@@ -98,7 +98,7 @@ hook.Add("Think", "HandHangLedge", function()
 end)
 
 hook.Add("Tick", "HandStandWall", function()
-	if nextWallCheck > CurTime() then return end -- lets not spam checks
+	if nextWallCheck > CurTime() then return end
 	nextWallCheck = CurTime() + 0.03 -- ~33 hz should be fast enough
 
 	local ply = LocalPlayer()

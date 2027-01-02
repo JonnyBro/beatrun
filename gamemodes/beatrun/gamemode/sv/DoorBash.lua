@@ -5,7 +5,6 @@ local doors = {
 
 util.AddNetworkString("DoorBashAnim")
 
--- Returns true if it's a door, even if it's locked
 function Beatrun_BashDoor(ply, ent)
 	if not doors[ent:GetClass()] then return false end
 	if ent:GetInternalVariable("m_bLocked") then return true end

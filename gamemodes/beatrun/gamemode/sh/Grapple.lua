@@ -120,7 +120,6 @@ hook.Add("SetupMove", "Grapple", function(ply, mv, cmd)
 		local shmovemul = startshrink and 4 or 1
 
 		local pos = mv:GetOrigin()
-		-- local eyepos = mv:GetOrigin()
 
 		local ent = ply:GetNW2Entity("grappleEntity")
 
@@ -129,8 +128,6 @@ hook.Add("SetupMove", "Grapple", function(ply, mv, cmd)
 		local c_delta = 0
 
 		if IsValid(ent) and not is_ent_invalid then c_delta = (ent:GetNWVector("gpos", Vector(0, 0, 0)) - ent:GetNWVector("glastpos", Vector(0, 0, 0))):Length() end
-
-		-- eyepos.z = eyepos.z + 64
 
 		if is_getting_off or is_ent_invalid or c_delta > 300 or (in_grapple_blocked_gamemode and not ply:GetNW2Entity("Swingrope"):IsValid()) then
 			if IsValid(ent) and ent ~= NULL then
@@ -246,7 +243,6 @@ local ropetop = Vector()
 local ropelerp = 0
 local ropedown = Vector(0, 0, 20)
 
--- format: multiline
 local RIGHT_BONES = {
 	"ValveBiped.Bip01_R_Finger41",
 	"ValveBiped.Bip01_R_Finger4",
@@ -261,7 +257,6 @@ local RIGHT_BONES = {
 	"ValveBiped.Bip01_R_UpperArm",
 }
 
--- format: multilined s
 local LEFT_BONES = {
 	"ValveBiped.Bip01_L_Finger21",
 	"ValveBiped.Bip01_L_Finger2",
@@ -293,7 +288,6 @@ end
 hook.Add("PreDrawEffects", "GrappleBeam", function()
 	local lp = LocalPlayer()
 
-	-- For bodyanim
 	if lp:GetGrappling() and not lp:ShouldDrawLocalPlayer() then
 		local BA = BodyAnimArmCopy
 
@@ -329,7 +323,6 @@ hook.Add("PreDrawEffects", "GrappleBeam", function()
 		ropelerp = 0
 	end
 
-	-- For playermodels
 	for _, ply in player.Iterator() do
 		if not ply:GetGrappling() then continue end
 		if ply == lp and not lp:ShouldDrawLocalPlayer() then continue end
@@ -353,7 +346,6 @@ hook.Add("PreDrawEffects", "GrappleBeam", function()
 		local lpos = lmat:GetTranslation()
 		local rpos = rmat:GetTranslation()
 
-		-- Same offset the original code applies
 		lpos:Sub(ply:GetForward() * 1.1)
 		rpos:Sub(ply:GetForward() * 1.1)
 

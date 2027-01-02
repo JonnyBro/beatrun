@@ -13,8 +13,8 @@ end
 
 local PLAYER = {}
 
-PLAYER.DuckSpeed = 0.01 -- How fast to go from not ducking, to ducking
-PLAYER.UnDuckSpeed = 0.01 -- How fast to go from ducking, to not ducking
+PLAYER.DuckSpeed = 0.01
+PLAYER.UnDuckSpeed = 0.01
 
 PLAYER.TauntCam = TauntCamera()
 
@@ -270,7 +270,6 @@ function PLAYER:Spawn()
 			ply:SetEyeAngles(Angle(0, Course_StartAng, 0))
 			ply:SetLocalVelocity(vector_origin)
 
-			-- Failsafe
 			timer.Simple(0.1, function()
 				if not IsValid(ply) then return end
 

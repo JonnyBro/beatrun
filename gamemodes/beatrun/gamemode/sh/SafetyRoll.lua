@@ -153,19 +153,17 @@ net.Receive("RollAnimSP", function()
 		roll.BodyAnimSpeed = 1.15
 	end
 
-	-- Apply selected animation set
 	if GetConVar("Beatrun_AnimSet"):GetInt() == 0 then
 		roll.animmodelstring = "new_climbanim"
 	else
 		roll.animmodelstring = "old_climbanim"
 	end
 
-	-- Start animation
 	CacheBodyAnim()
 	RemoveBodyAnim()
 	StartBodyAnim(roll)
 
-	RollAnimCrouch(land, evade) -- we play the crouching anims at the end
+	RollAnimCrouch(land, evade)
 end)
 
 hook.Add("SetupMove", "EvadeRoll", function(ply, mv, cmd)
@@ -220,7 +218,7 @@ hook.Add("SetupMove", "EvadeRoll", function(ply, mv, cmd)
 			RemoveBodyAnim()
 			StartBodyAnim(roll)
 
-			RollAnimCrouch(false, true) -- we play the crouching anims at the end
+			RollAnimCrouch(false, true)
 		elseif game.SinglePlayer() then
 			net.Start("RollAnimSP")
 				net.WriteBool(false)

@@ -274,7 +274,7 @@ function ulx.brgamemode(calling_ply, mode)
 		if other.key == mode then gm = other end
 	end
 
-	if not Beatrun_StartGamemode(gm, calling_ply) then return ULib.tsayError(calling_ply, "Not enough players to start " .. mode, true) end
+	if not Beatrun_StartGamemode(gm, calling_ply) then return ULib.tsayError(calling_ply, "Can't start " .. mode .. ": it needs at least 2 players, no running course, and banks on the map for Data Theft", true) end
 
 	ulx.fancyLogAdmin(calling_ply, "#A started #s", mode)
 end

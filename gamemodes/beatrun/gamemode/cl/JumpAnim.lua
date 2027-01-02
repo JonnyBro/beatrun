@@ -1441,7 +1441,7 @@ local function JumpCalcView(view)
 	if not fbanims[BodyAnimString] then
 		hook.Remove("BodyAnimCalcView", "JumpCalcView")
 		hook.Remove("BodyAnimDrawArm", "JumpArmThink")
-		hook.Remove("PreDrawViewModels", "JumpArmDraw") -- was PostDrawOpaqueRenderables
+		hook.Remove("PreDrawViewModels", "JumpArmDraw")
 
 		if IsValid(BodyAnimArmCopy) then
 			BodyAnimArmCopy:Remove()
@@ -1591,14 +1591,14 @@ hook.Add("BodyAnimStart", "BeatrunSpineBend", function()
 	end
 end)
 
-local function JumpArmDraw() --(a, b, c)
+local function JumpArmDraw()
 	local bac = CreateBodyAnimArmCopy()
 	if not IsValid(bac) or not IsValid(BodyAnim) then return end
 
 	local bac_seq = bac:GetSequenceName(bac:GetSequence())
 	local ply = LocalPlayer()
 
-	if not ply:ShouldDrawLocalPlayer() then --and not c
+	if not ply:ShouldDrawLocalPlayer() then
 		render.SetColorModulation(1, 1, 1) -- fix: some maps turn viewmodel red (wow)
 
 		spinebendframe = FrameNumber()
@@ -1705,7 +1705,7 @@ local function JumpArmDraw() --(a, b, c)
 
 		cam.IgnoreZ(false)
 
-		if not worldarm[BodyAnimString] then --(not b or not skybox3d) and
+		if not worldarm[BodyAnimString] then
 			bac:SetRenderOrigin(campos)
 		end
 	end
@@ -1768,7 +1768,6 @@ local function JumpAnim(event, ply)
 		eventslut.coil = "jumpcoil"
 	end
 
-	-- Jump Coil End
 	if event == "landcoil" then
 		eventslut[event] = (PlayerCannotStand(ply) or ply:KeyDown(IN_DUCK)) and "jumpcoilendcrouch" or "jumpcoilend"
 	end
@@ -1791,7 +1790,6 @@ local function JumpAnim(event, ply)
 			RemoveBodyAnim()
 		end
 
-		-- Adjust animtable string based on jump type
 		if event == "jump" or event == "jumpfar" or (event:Left(11) == "jumpwallrun" and ply:GetWallrunDir():Dot(ply:EyeAngles():Forward()) < 0.75) then
 			if event == "jumpfar" then
 				animtable.AnimString = "jumpfast"
@@ -1977,7 +1975,7 @@ local lastWeapon
 local function JumpThink()
 	local ply = LocalPlayer()
 
-	if AutoHandSwitching:GetBool() and ply:Alive() and IsValid(ply:GetWeapon("runnerhands")) then -- Auto hand switching part
+	if AutoHandSwitching:GetBool() and ply:Alive() and IsValid(ply:GetWeapon("runnerhands")) then
 		if (ply:GetWallrun() == 1 or ply:GetMantle() > 1 or IsValid(ply:GetZipline()) or IsValid(ply:GetLadder()) or IsValid(ply:GetSwingbar()) or requiresArms[BodyAnimString]) and not usingHands and not ply:UsingRH() then
 			lastWeapon = ply:GetActiveWeapon()
 
@@ -2003,7 +2001,6 @@ local function JumpThink()
 			end
 		end
 
-		-- Blocks weapon switching
 		if usingHands and not ply:UsingRH() then input.SelectWeapon(ply:GetWeapon("runnerhands")) end
 
 		if ply:GetWallrun() == 0 and not requiresArms[BodyAnimString] and ply:GetMantle() == 0 and not IsValid(ply:GetLadder()) and not IsValid(ply:GetSwingbar()) and usingHands and not IsValid(ply:GetZipline()) and ply:UsingRH() then

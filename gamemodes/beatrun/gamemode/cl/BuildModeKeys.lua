@@ -194,7 +194,6 @@ function BuildModeKeyPressed(id)
 	return pressed and Wins(byid[id], bind)
 end
 
--- Another action on the same keys that can get in the way
 function BuildModeKeyConflict(id)
 	local action, bind = byid[id], BuildModeGetBind(id)
 

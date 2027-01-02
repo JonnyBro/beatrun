@@ -361,14 +361,11 @@ local function WallrunningThink(ply, mv, cmd)
 	end
 end
 
--- local upcheck = Vector(0, 0, 75)
-
 local realistic = GetConVar("Beatrun_LeRealisticClimbing")
 
 local function WallrunningCheck(ply, mv, cmd)
 	if realistic:GetBool() and not ply:UsingRH() then return end
 
-	-- defensive initialization
 	if not ply.WallrunTrace then
 		ply.WallrunTrace = {}
 	end

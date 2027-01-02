@@ -24,7 +24,6 @@ end
 local function DrawDebugInfo()
 	local sx = ScrW() * startx
 	local sy = ScrH() * starty
-	-- local htw = 0
 
 	surface.SetFont("AEUIDefault")
 	surface.SetTextPos(sx, sy)
@@ -83,7 +82,7 @@ if (BEATRUN_DEBUG == nil) then
 	BEATRUN_DEBUG = false
 end
 
-initDebug() -- First time init
+initDebug()
 
 concommand.Add("beatrun_debug", function(ply, cmd, args)
 	BEATRUN_DEBUG = tobool(args[1])

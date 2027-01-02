@@ -177,7 +177,6 @@ function Courses.BuildAutosavePage()
 	BuildFilesPage(Courses.AutosavePanel, autosaveState, file.Find(Courses.CoursesPath() .. "autosave/*.txt", "DATA", "namedesc") or {}, true, "#beatrun.coursesmenu.localpage.noautosaves")
 end
 
--- Practice
 local function StartPractice(num)
 	net.Start("Course_Practice")
 		net.WriteUInt(num, 10)

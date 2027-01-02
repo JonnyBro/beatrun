@@ -23,7 +23,7 @@ SWEP.UseHands = true
 SWEP.ViewModel = "models/weapons/c_crossbow.mdl"
 SWEP.WorldModel = "models/weapons/w_crossbow.mdl"
 
-SWEP.ViewModelFOV = 55 -- 75
+SWEP.ViewModelFOV = 55
 
 SWEP.Primary.ClipSize = -1
 SWEP.Primary.DefaultClip = -1

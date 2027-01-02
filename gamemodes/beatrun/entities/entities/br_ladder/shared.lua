@@ -180,7 +180,6 @@ end
 
 function ENT:Draw()
 	local pos = self:GetPos()
-	-- local ang = self:GetAngles()
 	local oldz = pos.z
 	local mins, maxs = self:GetCollisionBounds()
 	maxs.z = self:GetLadderHeight() + 75

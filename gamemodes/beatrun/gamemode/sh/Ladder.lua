@@ -302,7 +302,6 @@ function CreateLadder(pos, angy, mul)
 		ladderang[2] = angy
 
 		if not mul then
-			-- local ledgedetect = nil
 			maxheight = util.QuickTrace(pos, laddertraceup).HitPos
 			maxheight:Sub(ladderang:Forward() * 10)
 			maxheight = util.QuickTrace(maxheight, laddertracedown).HitPos.z

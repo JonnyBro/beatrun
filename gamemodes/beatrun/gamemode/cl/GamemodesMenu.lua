@@ -15,12 +15,17 @@ local function CommonReason()
 	if player.GetCount() < 2 then return L("beatrun.gamemodes.minplayers"):format(2) end
 end
 
+local function BankCount() return #ents.FindByClass("br_databank") end
+
 local function BlockReason(mode, running, isAdmin)
 	if not isAdmin and not mode.votealias then return L("beatrun.gamemodes.adminonly") end
 	-- A successful vote stops the current gamemode by itself, but not the event mode
 	if running and (isAdmin or not running.votealias) then return L("beatrun.toolsmenu.gamemodes.error") end
 
-	return CommonReason()
+	local common = CommonReason()
+	if common then return common end
+
+	if mode.key == "datatheft" and BankCount() == 0 then return L("beatrun.gamemodes.nobanks") end
 end
 
 local function AddCard(body, mode, close, width, common)
@@ -65,13 +70,28 @@ local function AddCard(body, mode, close, width, common)
 		btn.DoClick = action
 	end
 
+	local buttonsW = S(150)
+
+	if mode.key == "datatheft" and isAdmin and not isRunning and not BuildMode then
+		local banks = UI.MakeButton(card, L("beatrun.databanks.button"):format(BankCount()), "secondary")
+		banks:Dock(RIGHT)
+		banks:DockMargin(S(12), S(4), 0, S(4))
+
+		banks.DoClick = function()
+			close()
+			Beatrun_EditDataBanks()
+		end
+
+		buttonsW = buttonsW + banks:GetWide() + S(12)
+	end
+
 	local theme = CurrentTheme()
 
 	UI.MakeLabel(card, mode.label, "BeatrunUI"):Dock(TOP)
 
 	surface.SetFont("BeatrunUISmall")
 
-	local lines = surface.GetTextSize(L(mode.desc)) / (width - S(18 + 14 + 12) - S(150))
+	local lines = surface.GetTextSize(L(mode.desc)) / (width - S(18 + 14 + 12) - buttonsW)
 	-- With some space for the words that don't fit and move to the next line
 	lines = lines <= 1 and 1 or math.ceil(lines * 1.1)
 
@@ -93,7 +113,7 @@ end
 local function State()
 	local running = Beatrun_GetGamemode()
 
-	return string.format("%s %s %d %s", running and running.key or "", Course_Name ~= "", player.GetCount(), LocalPlayer():IsAdmin())
+	return string.format("%s %s %d %s %d", running and running.key or "", Course_Name ~= "", player.GetCount(), LocalPlayer():IsAdmin(), BankCount())
 end
 
 function UI.BuildGamemodes(parent, close)

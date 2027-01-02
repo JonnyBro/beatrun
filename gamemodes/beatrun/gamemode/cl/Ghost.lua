@@ -20,7 +20,6 @@ local Record_maxTicks = math.ceil(1800 / engine.TickInterval()) -- 30 minutes
 local Ghost_tickcount = 0
 local Ghost_lastTick = 0
 
--- for the concommands
 local con_RecordingBool = false
 local con_PlayingBool = false
 
@@ -42,12 +41,10 @@ local function GhostRecording()
 		return
 	end
 
-	if not WroteRecordingInfo then -- we just need to write once, no need to constantly write it ¯\_(ツ)_/¯
+	if not WroteRecordingInfo then
 		if Course_ID then Ghost_dataBuffer["Cid"] = Course_ID end
 		WroteRecordingInfo = true
 	end
-
-	-- print(Record_tickcount)
 
 	Ghost_dataBuffer[Record_tickcount] = {
 		ply:EyeAngles(),
@@ -157,8 +154,7 @@ local function GhostReplay()
 	end
 
 	if not Ghost_data[Ghost_tickcount] or Ghost_data["Cid"] ~= Course_ID then -- the added course check makes it so that if we stop the course the ghost dissapears
-		StopGhostReplay() -- self destruct
-		-- print("Ghost killed(It finished playing or detected a course change)")
+		StopGhostReplay()
 		return
 	end
 
