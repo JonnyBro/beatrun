@@ -5,7 +5,13 @@ CreateConVar("Beatrun_TotsugekiDir", 0, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR
 local totsugekiaudio = CreateConVar("Beatrun_TotsugekiAudio", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
 
 local function Dive(ply, mv, cmd)
-	if (not ply:GetDive() or ply:GetDive() and ply.QuakeJumping and Beatrun_GetRule("totsugeki") and Beatrun_GetRule("totsugekiSpam")) and ply:GetCrouchJump() and mv:KeyPressed(IN_ATTACK2) then
+	-- Falling on the back ends a dive (a turn in a long flight, a hit by an antlion guard), with both the player can't get up
+	if ply:GetJumpTurn() and ply:GetDive() then
+		ply:SetDive(false)
+		ply:SetCrouchJumpTime(0)
+	end
+
+	if not ply:GetJumpTurn() and (not ply:GetDive() or ply:GetDive() and ply.QuakeJumping and Beatrun_GetRule("totsugeki") and Beatrun_GetRule("totsugekiSpam")) and ply:GetCrouchJump() and mv:KeyPressed(IN_ATTACK2) then
 		local vel = mv:GetVelocity()
 		local vel2 = Vector(vel)
 		vel2.z = 0
