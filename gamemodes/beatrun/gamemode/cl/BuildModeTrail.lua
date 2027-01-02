@@ -103,6 +103,79 @@ hook.Add("PostDrawTranslucentRenderables", "BuildModeTrail", function(depth, sky
 	end
 end)
 
+local MAX_PADS = 8
+local PAD_STEP = 0.05
+local PAD_STEPS = 240
+
+local padpaths = {}
+-- A bit lower than the player, or next to an upright pad on the floor it would start inside of the floor
+local PAD_HULL = Vector(16, 16, 34)
+
+-- The flight of a player who steps on the pad without any speed, from the middle of the pad. Positions are at the feet
+local function AddPadPath(pos, ang, power)
+	local up = ang:Up()
+	local tr = { mins = -PAD_HULL, maxs = PAD_HULL, mask = MASK_PLAYERSOLID, filter = player.GetAll() }
+	local start = pos + up * (8 + math.abs(up.x) * PAD_HULL.x + math.abs(up.y) * PAD_HULL.y + math.abs(up.z) * PAD_HULL.z)
+	local vel, gravity = up * power, GetConVar("sv_gravity"):GetFloat()
+	local feet = Vector(0, 0, PAD_HULL.z)
+	local path = { start - feet, apex = start - feet, base = pos }
+	local last = start
+
+	for i = 1, PAD_STEPS do
+		local t = i * PAD_STEP
+
+		tr.start = last
+		tr.endpos = start + vel * t - Vector(0, 0, gravity * t * t * 0.5)
+
+		local out = util.TraceHull(tr)
+		last = out.HitPos
+
+		local point = last - feet
+		table.insert(path, point)
+
+		if point.z > path.apex.z then path.apex = point end
+		if out.Hit then break end
+	end
+
+	table.insert(padpaths, path)
+end
+
+local function UpdatePadPaths()
+	padpaths = {}
+
+	if BuildModeIndex == "br_jumppad" then
+		AddPadPath(BuildModePos, BuildModeAngle, scripted_ents.GetStored("br_jumppad").t.DefaultPower)
+	end
+
+	for ent, _ in pairs(buildmode_selected) do
+		if #padpaths >= MAX_PADS then break end
+
+		if IsValid(ent) and ent:GetClass() == "br_jumppad" then
+			AddPadPath(ent:GetRenderOrigin() or ent:GetPos(), ent:GetRenderAngles() or ent:GetAngles(), ent:GetPower())
+		end
+	end
+end
+
+hook.Add("PostDrawTranslucentRenderables", "BuildModePadPath", function(depth, skybox, skybox3d)
+	if not BuildMode or depth or skybox or skybox3d then return end
+
+	UpdatePadPaths()
+
+	for _, path in ipairs(padpaths) do
+		for i = 2, #path do render.DrawLine(path[i - 1], path[i], BEATRUN_ACCENT, true) end
+	end
+end)
+
+local function DrawPadTags()
+	for _, path in ipairs(padpaths) do
+		local jump = path[#path] - path.base
+
+		if path.apex.z > path[1].z then BuildModeDrawWorldTag(path.apex, language.GetPhrase("beatrun.buildmode.height"):format(string.format("%+d", math.Round(path.apex.z - path.base.z))), BEATRUN_ACCENT) end
+
+		if jump:Length2D() > MIN_JUMP then BuildModeDrawWorldTag(path[#path], LengthText(jump:Length2D(), string.format("%+d", math.Round(jump.z))), BEATRUN_ACCENT) end
+	end
+end
+
 local function DrawSelectedDistance()
 	if table.Count(buildmode_selected) ~= 2 then return end
 
@@ -140,5 +213,6 @@ hook.Add("HUDPaint", "BuildModeTrail", function()
 		end
 	end
 
+	DrawPadTags()
 	DrawSelectedDistance()
 end)
