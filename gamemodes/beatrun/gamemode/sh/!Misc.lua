@@ -79,7 +79,7 @@ if ulx and ulx.noclip then
 				if Course_Name ~= "" and ply:GetNW2Int("CPNum", 1) ~= -1 then
 					ply:SetNW2Int("CPNum", -1)
 
-					ULib.tsayError(ply, "Noclip Detected! Respawn to restart the course")
+					BeatrunNotify(ply, "#beatrun.misc.noclipdetected", NOTIFY_ERROR, 4)
 				end
 			end
 		end
@@ -102,15 +102,17 @@ hook.Add("PlayerNoClip", "BlockNoClip", function(ply, enabled)
 		ply:SetNW2Int("CPNum", -1)
 
 		if CLIENT and IsFirstTimePredicted() then
-			notification.AddLegacy(language.GetPhrase("beatrun.misc.noclipdetected"), NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.misc.noclipdetected", NOTIFY_ERROR, 4)
 		elseif SERVER and game.SinglePlayer() then
-			ply:SendLua("notification.AddLegacy(\"#beatrun.misc.noclipdetected\", NOTIFY_ERROR, 4)")
+			BeatrunNotify(ply, "#beatrun.misc.noclipdetected", NOTIFY_ERROR, 4)
 		end
 
 		return true
 	end
 
-	if enabled and (GetGlobalBool("GM_INFECTION") or GetGlobalBool("GM_DATATHEFT") or GetGlobalBool("GM_DEATHMATCH")) then return false end
+	local mode = Beatrun_GetGamemode()
+
+	if enabled and mode and mode.blocknoclip then return false end
 end)
 
 function ParkourEvent(event, ply, ignorepred)

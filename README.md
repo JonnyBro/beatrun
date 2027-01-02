@@ -9,10 +9,10 @@
 *[Русский | Russian](./README.ru.md)*
 
 > [!IMPORTANT]
-> I (@JonnyBro) want to clarify that (somewhat) recent courses menu UI was made with the help of AI (Claude).\
-> I just want to let people know that I do know how to code and the AI just helped me do that in a couple of days, instead of weeks/months. I did read the code that was produced and did change it heavily.\
-> If you don't like the usage of AI I suggest you to either not play this addon or make your own fork and remove the UI code.\
-> All other code was (and still is) maintained by real people.
+> I (@JonnyBro) want to mention that the recent UI changes, the build mode and some other changes were made with the help of AI.\
+> I do know how to code, the AI just helped me do that in a couple of days, instead of weeks/months. I did read the code it wrote and did change it heavily.\
+> If you don't like the usage of AI in this project, don't play it or make your own fork.\
+> The project was and still is maintained by real people, not AI agents.
 
 ---
 
@@ -57,32 +57,46 @@ Beatrun is an **infamous parkour gamemode for Garry's Mod**, now fully open-sour
 ### New UI
 
 - The whole interface was rewritten to Beatrun's style, with 3 themes to choose from in F4 -> Settings.
-- **Settings menu** with every Beatrun setting, both client and server. Open it from the context menu (`C`), from F4 -> Settings or with `beatrun_settings`.\
+- **F4 is the main menu**: courses, gamemodes, your profile and all settings, both client and server. The Beatrun button in the context menu (`C`) opens it too, `beatrun_settings` goes straight to the settings.
+- Settings are split into sections and have a search.\
   The Tools menu category is gone.
 - HUD and keystrokes hide when a big window is open.
 - Keystrokes show the real key state and have a walk key now.
-- New scoreboard.
+- New leaderboard on the HUD, for courses and gamemodes.
 - Localization in **9 languages**.
 
 ### Courses Database
 
 - **[courses.jbro.top](https://courses.jbro.top)** - website with every uploaded course, previews, leaderboards and player profiles (**[source code](https://github.com/JonnyBro/beatrun-courses-server)**).
 - Press F4 in game to browse courses, load them by code or upload yours.
-- Your times are sent to the leaderboards automatically when you finish a course, just set your key in F4 -> Profile.
-- You can update your course without changing its code, from the game or from the website. Its leaderboard gets wiped though.
+- Sign in through Steam in F4 -> Profile to upload courses and get on the leaderboards. Your times are then sent automatically when you finish a course, you can turn that off in F4 -> Settings -> Courses database.
+- You can update your course without changing its code, from the game or from the website. Its leaderboard stays only if the course itself is the same, for example with a new name.
+- **Medals** for beating the author's time or getting close to it. The site takes the author's record, for your own local courses save the course again after your best run.
 - Saving a course over an old local file of it, so you don't end up with 20 copies.
 
 ### Build Mode
 
-- New interface with a props palette, search and hints for the keys you can press right now. Press `H` to see all of them.
-- Grid snapping (`N`), undo and redo (`CTRL+Z` / `CTRL+Y`).
+- New interface with a props palette, search and hints for the keys you can press right now. Press `H` to see all of them, change them in F4 -> Settings -> Build mode keys.
+- **Free camera**: your character stays in place while you fly around. Hold RMB to look, click the mouse wheel to keep flying.
+- **Playtest** with `P`: you run the course from the spawn and come back to the editor after the finish, or earlier with `P`. You'll see the path of your last run with the length and height of every jump, and your time at every checkpoint.
+- **Move and rotate gizmos** (`W` / `E`), even for each end of a zipline. Hold `SHIFT` while dragging to make a copy. In the properties panel you can type exact numbers or drag them with the mouse, for several objects at once too.
+- Blocks snap to their neighbours (`J`), hold `ALT` to move freely. Grid (`N`) and angle step (`M`) are adjustable.
+- **Build together**: you see other builders and what they've selected, nobody else can change those objects. Superadmins invite players with the Builders button.
+- Undo and redo (`CTRL+Z` / `CTRL+Y`), only for your own changes.
+- Object list with search (`L`), double click moves the camera to the object.
+- Autosave every 3 minutes and when you leave, the last 3 copies are in F4 -> Courses -> Autosaves. The Edit button there opens a course right in build mode.
+- Warnings before saving, for example if the spawn is inside a block.
 - Any model by its path, and props from the Spawn Menu are saved in your course too.
 - **Vehicles and NPCs** in courses. NPCs spawn with AI off, `I` toggles it.
+- A course remembers its Workshop addons, the game and the website show what you're missing.
+- **Course rules**: gravity, air acceleration and moves that work only on your course. Admins can turn them off.
+- **Jump pads** push you where they face, and you can run on the same wall again after one. The power is in the properties.
+- Checkpoints can be on walls and ceilings, or be a ring in the air (`O` while placing).
 - Checkpoints work in vehicles, and respawning on a checkpoint puts you back in your vehicle.
 
 ### Gamemodes
 
-- **Deathmatch**, **Data Theft** and **Infection** gamemodes.
+- **Deathmatch**, **Data Theft** and **Infection** gamemodes. Admins start them in F4 -> Gamemodes, other players can suggest one there and everyone votes.
 - New event menu (F2).
 - Loadouts editor with a proper weapon picker and a blacklist for random loadouts.
 - Random loadouts from **MW Base**, **ARC9**, **ARCCW**, **TFA** or from any weapon you have.
@@ -122,7 +136,7 @@ If you have ULX, there are commands for most things: `!loadcourse`, `!stopcourse
 
 ## Animations
 
-You can change animations in the **Settings menu** under Gameplay.
+You can change animations in F4 -> Settings -> Body and animations.
 
 ---
 
@@ -149,6 +163,10 @@ You can change animations in the **Settings menu** under Gameplay.
 - [YuRaNnNzZZ](https://github.com/YuRaNnNzZZ/gmcl_steamrichpresencer) - Steam Presence.
 - [\[aka\]bomb's FOV Remap](https://steamcommunity.com/sharedfiles/filedetails/?id=2831115438) - CalcView fix (camera under map).
 - scubamaster96 - Background images.
+
+### Icons
+
+- [pixelarticons](https://github.com/halfmage/pixelarticons) - Build mode toolbar and medals.
 
 ### Fonts
 

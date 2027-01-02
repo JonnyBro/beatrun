@@ -36,22 +36,6 @@ slide_sounds[0] = slide_sounds[MAT_CONCRETE]
 slideloop_sounds[MAT_DIRT] = slideloop_sounds[MAT_SAND]
 slideloop_sounds[MAT_GRASS] = slideloop_sounds[MAT_SAND]
 
---[[
-local animtable = {
-	lockang = false,
-	allowmove = true,
-	followplayer = true,
-	ignorez = true,
-	BodyAnimSpeed = 1.1,
-	deleteonend = false,
-	BodyLimitX = 50,
-	AnimString = "meslidestart",
-	animmodelstring = "new_climbanim",
-	camjoint = "camerajoint",
-	usefullbody = 2
-}
-]]
-
 local blocked = false
 
 local function SlidingAnimThink()
@@ -464,7 +448,8 @@ hook.Add("SetupMove", "qslide", function(ply, mv, cmd)
 
 			hook.Add("Think", "SlidingAnimThink", SlidingAnimThink)
 		end
-	elseif (not ducking and ply:GetMelee() == 0 and not slippery or not onground) and sliding then
+	-- Jump pads set the time to 0 to end the slide. Below the speed is counted from it and would be huge and negative
+	elseif (not ducking and ply:GetMelee() == 0 and not slippery or not onground or ply:GetSlidingTime() == 0) and sliding then
 		blocked = false
 
 		if not ducking then

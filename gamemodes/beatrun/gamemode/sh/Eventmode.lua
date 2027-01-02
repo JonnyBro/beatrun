@@ -27,7 +27,6 @@ end
 
 if SERVER then
 	util.AddNetworkString("Eventmode_Start")
-	util.AddNetworkString("Eventmode_Sync")
 	util.AddNetworkString("Eventmode_UpdatePlayerStatus")
 	util.AddNetworkString("Eventmode_SetGoal")
 
@@ -114,6 +113,8 @@ if SERVER then
 		local specificManager = IsValid(manager) and manager:IsPlayer() and manager or nil
 
 		for _, ply in ipairs(player.GetAll()) do
+			BuildMode_Exit(ply)
+
 			if specificManager then
 				if ply == specificManager then
 					SetPlayerEventStatus(ply, "Manager")
@@ -189,9 +190,6 @@ if SERVER then
 				net.WriteString(cur)
 			net.Send(ply)
 		end
-
-		net.Start("Eventmode_Sync")
-		net.Send(ply)
 	end
 
 	hook.Add("PlayerSpawn", "EventmodeSync", EventmodeSync)
@@ -241,7 +239,7 @@ if CLIENT then
 
 	hook.Add("HUDPaint", "EventmodeHUD", EventmodeHUD)
 
-	local function EventmodeHUDName()
+	hook.Add("BeatrunHUDCourse", "EventmodeHUDName", function()
 		if not GetGlobalBool("GM_EVENTMODE") then return end
 
 		local ply = LocalPlayer()
@@ -249,18 +247,12 @@ if CLIENT then
 		local sdata = GetStatusData(statusKey)
 
 		return language.GetPhrase(sdata.hud_key or "")
-	end
+	end)
 
 	net.Receive("Eventmode_Start", function()
-		hook.Add("BeatrunHUDCourse", "EventmodeHUDName", EventmodeHUDName)
-
 		LocalPlayer():EmitSound("mirrorsedge/ui/me_ui_hud_select.ogg")
 
 		chat.AddText(Color(95, 245, 130), language.GetPhrase("beatrun.eventmode.start"))
-	end)
-
-	net.Receive("Eventmode_Sync", function()
-		hook.Add("BeatrunHUDCourse", "EventmodeHUDName", EventmodeHUDName)
 	end)
 
 	net.Receive("Eventmode_UpdatePlayerStatus", function()

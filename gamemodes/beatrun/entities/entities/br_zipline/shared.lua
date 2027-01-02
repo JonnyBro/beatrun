@@ -42,8 +42,10 @@ function ENT:OnRemove()
 end
 
 function ENT:Think()
-	if self:GetPos() ~= self:GetStartPos() then
+	-- The length check is for the client, both points can change there at once
+	if self:GetPos() ~= self:GetStartPos() or self.BoxLength ~= self:GetStartPos():Distance(self:GetEndPos()) then
 		self:SetStartPos(self:GetPos())
+		self.BoxLength = self:GetStartPos():Distance(self:GetEndPos())
 
 		local ang = (self:GetEndPos() - self:GetStartPos()):Angle()
 		local mins, maxs = Vector(-8, -8, 0), Vector(self:GetStartPos():Distance(self:GetEndPos()), 0, 8)

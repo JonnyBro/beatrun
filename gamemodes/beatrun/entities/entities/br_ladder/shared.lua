@@ -214,6 +214,11 @@ function ENT:Draw()
 
 	self:SetRenderBounds(mins, maxs)
 
+	self.CLModel:SetPos(pos)
+	self.CLModel:SetAngles(self:GetAngles())
+	self.CLModel:SetupBones()
+	self.CLModelEnd:SetAngles(self:GetAngles())
+
 	for i = 0, numc do
 		if num == 1 then
 			self.CLModel:DrawModel()

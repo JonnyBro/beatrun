@@ -1,20 +1,6 @@
-local ParkourXP_RNG = {
-	sidestepleft = 0.1,
-	sidestepright = 0.1
-}
-
-local ParkourXP_PosCheck = {
-	climb = true,
-	vault = true,
-	wallrunh = true,
-	wallrunv = true
-}
-
 XP_floatingxp = {}
 
 local isSingleOrP2p = not game.IsDedicated()
-local XP_ratiocache = nil
-local parkourevent_lastpos = Vector()
 local meta = FindMetaTable("Player")
 
 function meta:GetLevel()
@@ -32,9 +18,7 @@ end
 function meta:GetLevelRatio()
 	local lastratio = CalcXPForNextLevel(self:GetLevel() - 1)
 
-	XP_ratiocache = XP_ratiocache or (self:GetXP() - lastratio) / (CalcXPForNextLevel(self:GetLevel()) - lastratio)
-
-	return XP_ratiocache
+	return (self:GetXP() - lastratio) / (CalcXPForNextLevel(self:GetLevel()) - lastratio)
 end
 
 function meta:LevelUp()
@@ -58,16 +42,12 @@ function meta:SetLevel(level)
 
 	self.Level = level
 	self.XP = CalcXPForNextLevel(level - 1)
-
-	XP_ratiocache = nil
 end
 
 function meta:SetXP(xp)
 	if not isSingleOrP2p then return end
 
 	self.XP = xp
-
-	XP_ratiocache = nil
 
 	self:LevelUp()
 end
@@ -77,11 +57,7 @@ function meta:AddXP(xp)
 
 	self.XP = math.Round((self.XP or 0) + xp)
 
-	XP_ratiocache = nil
-
 	self:LevelUp()
-
-	self.LastXP = CurTime()
 
 	if xp > 0 then XP_floatingxp[CurTime() + 2] = "+" .. xp end
 end
@@ -89,6 +65,9 @@ end
 if isSingleOrP2p then
 	function Beatrun_SaveXP()
 		local ply = LocalPlayer()
+		-- Leaving before the XP is loaded would save zeros
+		if not ply.XP then return end
+
 		local data = util.TableToJSON({ ply:GetXP() or 0, ply:GetLevel() or 1 })
 		local compressed = util.Compress(data)
 
@@ -100,38 +79,30 @@ if isSingleOrP2p then
 		local ply = LocalPlayer()
 		local data = file.Read("beatrun/local/xp.txt", "DATA")
 
-		if data then
-			data = util.JSONToTable(util.Decompress(data))
+		local saved = data and util.JSONToTable(util.Decompress(data) or "")
 
-			ply:SetLevel(data[2])
-			ply:SetXP(data[1])
+		if saved and isnumber(saved[1]) and isnumber(saved[2]) then
+			ply:SetLevel(saved[2])
+			ply:SetXP(saved[1])
 		else
+			if data then
+				file.Write("beatrun/local/xp_broken.txt", data)
+				print("[BR] Couldn't read xp.txt, its copy is saved to data/beatrun/local/xp_broken.txt")
+			end
+
 			ply:SetLevel(1)
 			ply:SetXP(0)
 		end
+
+		-- Started here, or it could save before the XP is loaded
+		timer.Create("Beatrun_SaveXP", 120, 0, Beatrun_SaveXP)
 	end
 
 	hook.Add("ShutDown", "Beatrun_SaveXP", Beatrun_SaveXP)
 	hook.Add("InitPostEntity", "Beatrun_LoadXP", Beatrun_LoadXP)
-
-	hook.Add("OnParkour", "ParkourXP", function(event, ply)
-		if not IsValid(ply) then return end
-
-		local pos = ply:GetPos()
-
-		if math.random() < (ParkourXP_RNG[event] or 1) and (not ParkourXP_PosCheck[event] or parkourevent_lastpos:Distance(pos) > 200) then
-			local xp = (ParkourXP[event] or 0) * math.max(math.Round(ply:GetLevel() * 0.05), 1)
-
-			ply:AddXP(xp)
-
-			if ParkourXP_PosCheck[event] then parkourevent_lastpos:Set(pos) end
-		end
-	end)
 else
-	net.Receive("Beatrun_XPUpdate", function() XP_ratiocache = nil end)
-
 	net.Receive("Beatrun_FloatingXP", function()
-		local xp = net.ReadInt(16)
+		local xp = net.ReadInt(32)
 		if xp > 0 then XP_floatingxp[CurTime() + 2] = "+" .. xp end
 	end)
 

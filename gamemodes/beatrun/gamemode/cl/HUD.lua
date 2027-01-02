@@ -165,6 +165,10 @@ local function BeatrunHUD()
 
 	local coursename = nil
 	local customname = hook.Run("BeatrunHUDCourse")
+	local practice = Beatrun_GetPractice(ply)
+
+	if practice > 0 and Course_Name ~= "" then customname = customname or language.GetPhrase("beatrun.hud.practice"):format(practice) end
+
 	coursename = customname and customname or Course_Name ~= "" and language.GetPhrase("beatrun.hud.course"):format(Course_Name) or "#beatrun.hud.freeplay"
 
 	local nicktext = nil
@@ -223,7 +227,7 @@ local function BeatrunHUD()
 
 			surface.SetTextPos(scrw * 0.015 + vp.z, scrh * 0.02 + vp.x)
 			surface.DrawText("Purist: ")
-			surface.DrawText((ply:GetInfo("Beatrun_PuristMode") == "1" or GetConVar("Beatrun_PuristModeForce"):GetBool()) and "true" or "false")
+			surface.DrawText(Beatrun_IsPurist(ply) and "true" or "false")
 
 			surface.SetTextPos(scrw * 0.015 + vp.z, scrh * 0.04 + vp.x)
 			surface.DrawText("Purist Wallrun: ")
@@ -234,7 +238,7 @@ local function BeatrunHUD()
 			surface.DrawText(kickGlitchText)
 		end
 
-		if tobool(ply:GetInfo("Beatrun_PuristMode")) or GetConVar("Beatrun_PuristModeForce"):GetBool() then
+		if Beatrun_IsPurist(ply) then
 			surface.SetDrawColor(230, 230, 230)
 			surface.SetMaterial(MELogo)
 			surface.DrawTexturedRect(scrw * 0.00125 + vp.z, scrh * 0.9 + vp.x + BeatrunUI.S(16) * 0.25, BeatrunUI.S(16), BeatrunUI.S(16))
@@ -335,8 +339,8 @@ local function sortleaderboard(a, b)
 end
 
 function BeatrunLeaderboard(forced)
-	if not forced and BeatrunUI.IsLargeWindowOpen() then return end
-	if not forced and Course_Name == "" and not GetGlobalBool("GM_INFECTION") and not GetGlobalBool("GM_DATATHEFT") and not GetGlobalBool("GM_DEATHMATCH") and not GetGlobalBool("GM_EVENTMODE") then return end
+	if not forced and (BuildMode or BeatrunUI.IsLargeWindowOpen()) then return end
+	if not forced and Course_Name == "" and not Beatrun_GetGamemode() then return end
 
 	local isinfection = GetGlobalBool("GM_INFECTION")
 	local isdatatheft = GetGlobalBool("GM_DATATHEFT")
@@ -414,7 +418,7 @@ function BeatrunLeaderboard(forced)
 	local starW = surface.GetTextSize("★")
 	local starX = x + w - pad - starW
 	local valueRight = starX - S(10)
-	local valueW = surface.GetTextSize("00:00:00")
+	local valueW = surface.GetTextSize("00:00:000")
 	local nameRight = valueRight - valueW - S(16)
 
 	for k, v in ipairs(displayPlayers) do
@@ -430,7 +434,7 @@ function BeatrunLeaderboard(forced)
 			pbtimenum = v:GetNW2Int("DeathmatchKills", 0)
 			value = tostring(pbtimenum)
 		elseif pbtimenum ~= 0 then
-			value = string.FormattedTime(pbtimenum, "%02i:%02i:%02i")
+			value = string.FormattedTime(pbtimenum, "%02i:%02i:%03i")
 		end
 
 		local color = pbtimenum ~= 0 and placecolors[k] or color_white

@@ -15,6 +15,7 @@ local playerGhost
 
 local Record_tickcount = 0
 local Record_lastTick = 0
+local Record_maxTicks = math.ceil(1800 / engine.TickInterval()) -- 30 minutes
 
 local Ghost_tickcount = 0
 local Ghost_lastTick = 0
@@ -31,6 +32,8 @@ cvars.AddChangeCallback("Beatrun_CourseGhost", function(convar_name, value_old, 
 end)
 
 local function GhostRecording()
+	if Record_tickcount >= Record_maxTicks then return end
+
 	local ply = LocalPlayer()
 	if engine.TickCount() > Record_lastTick then
 		Record_tickcount = Record_tickcount + 1
@@ -61,12 +64,16 @@ function StopGhostRecording(FirstPB, PBhit)
 	Record_lastTick = 0
 	WroteRecordingInfo = false
 
-	if PBhit or FirstPB or Course_Name == "" then -- let through freeplay recording
-		Ghost_data = {}
+	hook.Remove("CreateMove", "GhostRecording")
 
-		for k, v in pairs(Ghost_dataBuffer) do
-			Ghost_data[k] = v
-		end
+	local recorded = Ghost_dataBuffer
+	Ghost_dataBuffer = {}
+
+	-- Nothing is recorded if the ghost was turned on in the middle of a run
+	if not recorded["Cid"] then return end
+
+	if PBhit or FirstPB or Course_Name == "" then -- let through freeplay recording
+		Ghost_data = recorded
 
 		if Course_Name ~= "" then -- dont write freeplay recordings
 			local tab = util.TableToJSON(Ghost_data)
@@ -77,8 +84,6 @@ function StopGhostRecording(FirstPB, PBhit)
 			file.Write("beatrun/ghost/" .. Ghost_data["Cid"] .. ".txt", tab)
 		end
 	end
-
-	hook.Remove("CreateMove", "GhostRecording")
 end
 
 function StartGhostRecording()

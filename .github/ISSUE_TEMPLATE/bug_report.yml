@@ -1,0 +1,93 @@
+name: Bug report
+description: Something in Beatrun is broken
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please write in English, a translator is fine. One bug per report.
+
+        If you changed Beatrun's files, check the bug on the original version first.
+
+  - type: textarea
+    id: bug
+    attributes:
+      label: What happens?
+      description: And what should happen instead, if it's not obvious. You can drop screenshots and videos here, for animations and movement a video helps the most.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to repeat it?
+      description: If it's random, write what you were doing and how often it happens.
+      placeholder: |
+        1. Side step
+        2. Slide right after it
+        3. There's no slide animation
+    validations:
+      required: true
+
+  - type: dropdown
+    id: addons
+    attributes:
+      label: Does it happen without other addons?
+      description: Turn off everything except Beatrun and restart the game. Delete other Beatrun versions from `garrysmod/addons` too.
+      options:
+        - "Yes, only Beatrun is on"
+        - "No, only with another addon (write which one below)"
+        - "I haven't checked"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: server
+    attributes:
+      label: Where does it happen?
+      description: Pick all that fit.
+      multiple: true
+      options:
+        - Singleplayer
+        - P2P server (2+ players in the map menu)
+        - Dedicated server
+    validations:
+      required: true
+
+  - type: dropdown
+    id: branch
+    attributes:
+      label: Game branch
+      description: It's in Steam -> Garry's Mod -> Properties -> Betas.
+      options:
+        - Default
+        - x86-64
+        - dev
+        - prerelease
+    validations:
+      required: true
+
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows
+        - Linux (native)
+        - Linux (Proton or Wine)
+        - macOS
+    validations:
+      required: true
+
+  - type: textarea
+    id: errors
+    attributes:
+      label: Console errors
+      description: Open the console right after the bug and copy the red or yellow text about Beatrun, if there's any.
+      render: text
+
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else?
+      description: Map, player model, addons, Beatrun settings you changed. Attach the course file if the bug is in a course.

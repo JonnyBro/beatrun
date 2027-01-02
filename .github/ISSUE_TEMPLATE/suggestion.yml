@@ -1,0 +1,29 @@
+name: Suggestion
+description: An idea for a move, setting, gamemode or anything else
+labels: [suggestion]
+body:
+  - type: markdown
+    attributes:
+      value: Please write in English, a translator is fine. One idea per suggestion.
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: What do you want to add or change?
+      description: For a new move, write which keys do it and when it works. Videos from other games help a lot.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reason
+    attributes:
+      label: Why?
+      description: What's missing or annoying right now?
+    validations:
+      required: true
+
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else?
+      description: Links, screenshots, or an addon that already does something similar.

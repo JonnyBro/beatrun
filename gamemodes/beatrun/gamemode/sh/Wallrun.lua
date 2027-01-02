@@ -3,7 +3,7 @@ local hwrtime = 1.5
 tiltdir = 1
 local tilt = 0
 
-local PuristWallrun = CreateConVar("Beatrun_PuristWallrun", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "\"Realistic\" wallrunning", 0, 1)
+CreateConVar("Beatrun_PuristWallrun", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "\"Realistic\" wallrunning", 0, 1)
 
 function WallrunningTilt(ply, pos, ang, fov)
 	local wr = ply:GetWallrun()
@@ -84,7 +84,7 @@ local function WallrunningThink(ply, mv, cmd)
 
 	local wrtimeremains = CurTime() < ply:GetWallrunTime()
 
-	if PuristWallrun:GetBool() then
+	if Beatrun_GetRule("puristWallrun") then
 		PuristWallrunningThink(ply, mv, cmd, wr, wrtimeremains)
 
 		return
@@ -391,7 +391,7 @@ local function WallrunningCheck(ply, mv, cmd)
 	if ply:GetGrappling() then return end
 	if ply:GetJumpTurn() then return end
 
-	if PuristWallrun:GetBool() then
+	if Beatrun_GetRule("puristWallrun") then
 		PuristWallrunningCheck(ply, mv, cmd, vel, eyeang, timemult, speedmult)
 
 		return
@@ -564,7 +564,7 @@ hook.Add("SetupMove", "Wallrunning", function(ply, mv, cmd)
 		ply:SetWallrun(0)
 	end
 
-	if ply:GetWallrun() == 0 and mv:GetVelocity().z > -450 and not ply:OnGround() and mv:KeyDown(IN_FORWARD) and not ply:Crouching() and not mv:KeyDown(IN_DUCK) and ply:GetMoveType() ~= MOVETYPE_NOCLIP and ply:WaterLevel() < 1 then
+	if ply:GetWallrun() == 0 and CurTime() > ply:GetWallrunDelay() and mv:GetVelocity().z > -450 and not ply:OnGround() and mv:KeyDown(IN_FORWARD) and not ply:Crouching() and not mv:KeyDown(IN_DUCK) and ply:GetMoveType() ~= MOVETYPE_NOCLIP and ply:WaterLevel() < 1 then
 		WallrunningCheck(ply, mv, cmd)
 	end
 

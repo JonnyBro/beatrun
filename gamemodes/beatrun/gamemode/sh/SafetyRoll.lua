@@ -4,7 +4,7 @@ end
 
 local landang = Angle(0, 0, 0)
 local lastGroundSpeed = 0
-local rollspeedloss = CreateConVar("Beatrun_RollSpeedLoss", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
+CreateConVar("Beatrun_RollSpeedLoss", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
 
 local MAT_FALL_SPEED = 500
 local MAT_FALL_TIME = 1.5
@@ -85,7 +85,7 @@ hook.Add("SetupMove", "SafetyRoll", function(ply, mv, cmd)
 			vel.x = 0
 			vel.y = 0
 
-			local speedloss = rollspeedloss:GetBool()
+			local speedloss = Beatrun_GetRule("rollSpeedLoss")
 			local speedLimit = Beatrun_GetSpeedLimit()
 
 			if speedloss then

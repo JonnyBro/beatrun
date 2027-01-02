@@ -1,25 +1,25 @@
-ParkourXP = {
-	roll = 3,
-	sidestepleft = 1,
-	sidestepright = 1,
-	slide = 1,
-	vault = 2,
-	climb = 4,
-	wallrunh = 2,
-	springboard = 2,
-	wallrunv = 2,
-	coil = 1,
-	swingbar = 4,
-	step = 1
-}
-
 CreateConVar("Beatrun_RandomLoadouts", "beatrun", { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "")
 
 -- Migrate old vars
 if table.HasValue({ "1", "2", "3", "4", "5" }, GetConVar("Beatrun_RandomLoadouts"):GetString()) then GetConVar("Beatrun_RandomLoadouts"):SetString("beatrun") end
 
-function CalcXPForNextLevel(level)
-	return math.Round(0.25 * level ^ 3 + 0.8 * level ^ 2 + 2 * level)
+if SERVER then
+	util.AddNetworkString("BeatrunNotify")
+
+	-- The game defines these only on the client
+	NOTIFY_GENERIC = NOTIFY_GENERIC or 0
+	NOTIFY_ERROR = NOTIFY_ERROR or 1
+	NOTIFY_UNDO = NOTIFY_UNDO or 2
+	NOTIFY_HINT = NOTIFY_HINT or 3
+
+	-- The same as BeatrunUI.Notify on the client, text is a localization key
+	function BeatrunNotify(ply, text, kind, seconds)
+		net.Start("BeatrunNotify")
+			net.WriteString(text)
+			net.WriteUInt(kind, 3)
+			net.WriteUInt(seconds, 5)
+		net.Send(ply)
+	end
 end
 
 function LerpL(t, a, b)

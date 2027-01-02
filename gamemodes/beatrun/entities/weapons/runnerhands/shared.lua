@@ -139,7 +139,7 @@ function SWEP:Think()
 	local injump = curseq == 13 or curseq == 14 or curseq == 17 or curseq == -1 or curseq == 1
 	infall = curseq == 19
 
-	self:SetSideStep((curseq == 15 or curseq == 16) and GetConVar("Beatrun_SideStep"):GetBool())
+	self:SetSideStep((curseq == 15 or curseq == 16) and Beatrun_GetRule("sideStep"))
 
 	local insidestep = self:GetSideStep()
 	local spvel = ply:GetVelocity()
@@ -181,7 +181,7 @@ function SWEP:Think()
 		local eyeang = ply:EyeAngles()
 		eyeang.x = 0
 
-		if insidestep and viewmodel:GetCycle() <= 0.1 and GetConVar("Beatrun_QuakeJump"):GetBool() then
+		if insidestep and viewmodel:GetCycle() <= 0.1 and Beatrun_GetRule("quakeJump") then
 			if SERVER then
 				ply:EmitSound("quakejump.mp3", 100, 100, 0.2)
 			end
@@ -354,7 +354,7 @@ function SWEP:OnRemove()
 end
 
 function SWEP:Reload()
-	if GetGlobalBool("GM_DATATHEFT") or GetGlobalBool("GM_DEATHMATCH") or GetGlobalBool("GM_INFECTION") or GetGlobalBool("GM_EVENTMODE") then return end
+	if Beatrun_GetGamemode() then return end
 
 	if not TUTORIALMODE and CurTime() > self.RespawnDelay and self:GetOwner():GetClimbing() == 0 and not IsValid(self:GetOwner():GetSwingbar()) and not self:GetOwner().BuildMode then
 		self:GetOwner():Spawn()
@@ -372,8 +372,6 @@ end
 local tr = {}
 local tr_result = {}
 
-local isOverdriveDisabled = GetConVar("Beatrun_DisableOverdrive")
-
 function SWEP:PrimaryAttack()
 	local ply = self:GetOwner()
 
@@ -385,7 +383,7 @@ function SWEP:PrimaryAttack()
 		end
 	end
 
-	if ply:KeyDown(IN_USE) and not isOverdriveDisabled:GetBool() then
+	if ply:KeyDown(IN_USE) and Beatrun_GetRule("overdrive") then
 		local mult = (ply:InOverdrive() and 1) or 1.25
 		local fovmult = (mult == 1 and 1) or 1.1
 

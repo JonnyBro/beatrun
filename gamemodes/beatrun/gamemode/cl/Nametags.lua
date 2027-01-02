@@ -3,7 +3,7 @@ local enemy = Color(255, 0, 0)
 
 local function GetNametagColor(ply)
 	if ply == LocalPlayer() then return nil end
-	if GetGlobalBool("GM_DATATHEFT") or GetGlobalBool("GM_DEATHMATCH") then return nil end
+	if Beatrun_IsArmedGamemode() then return nil end
 
 	local dist = LocalPlayer():GetPos():Distance(ply:GetPos())
 	ply.distfromlocal = dist

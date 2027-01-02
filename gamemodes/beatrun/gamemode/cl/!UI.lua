@@ -616,6 +616,106 @@ local function MakeTabBar(parent, height)
 	return bar
 end
 
+-- A column of sections on the left. The search is there only if searchText is set
+local function MakeSidebar(parent, searchText)
+	local sidebar = vgui.Create("DPanel", parent)
+	sidebar:SetWide(S(330))
+	sidebar:Dock(LEFT)
+	sidebar:DockPadding(0, S(8), 1, S(16))
+	sidebar.Paint = function(_, w, h)
+		surface.SetDrawColor(CurrentTheme().border)
+		surface.DrawLine(w - 1, 0, w - 1, h)
+	end
+
+	if searchText then
+		sidebar.search = MakeTextEntry(sidebar, L(searchText))
+		sidebar.search:SetUpdateOnType(true)
+		sidebar.search:Dock(TOP)
+		sidebar.search:DockMargin(S(12), S(8), S(12), S(4))
+	end
+
+	local buttons = MakeScroll(sidebar)
+
+	function sidebar:AddGroup(label)
+		local title = MakeLabel(buttons, label, "BeatrunUISmall", CurrentTheme().accent)
+		title:Dock(TOP)
+		title:DockMargin(S(12), S(14), 0, S(4))
+	end
+
+	function sidebar:AddButton(label, onClick, isActive)
+		local btn = vgui.Create("DButton", buttons)
+		btn:SetText(label)
+		btn:SetFont("BeatrunUI")
+		btn:SetCursor("hand")
+		btn:SetContentAlignment(4)
+		btn:SetTextInset(S(24), 0)
+		btn:SetTall(S(32))
+		btn:Dock(TOP)
+		btn.DoClick = onClick
+
+		btn.Paint = function(self, w, h)
+			local theme = CurrentTheme()
+			local active = isActive and isActive()
+
+			if not self:IsEnabled() then
+				self:SetCursor("arrow")
+				self:SetTextColor(ColorAlpha(theme.text.muted, 90))
+			else
+				self:SetTextColor(active and theme.text.primary or self:IsHovered() and theme.accent or theme.text.muted)
+			end
+
+			if active then
+				surface.SetDrawColor(theme.panels.secondary)
+				surface.DrawRect(0, 0, w, h)
+				surface.SetDrawColor(theme.accent)
+				surface.DrawRect(0, 0, S(3), h)
+			end
+		end
+
+		return btn
+	end
+
+	return sidebar
+end
+
+local function StyleMenu(menu, font)
+	menu.Paint = function(_, w, h)
+		local theme = CurrentTheme()
+
+		surface.SetDrawColor(theme.bg)
+		surface.DrawRect(0, 0, w, h)
+		surface.SetDrawColor(theme.border)
+		surface.DrawOutlinedRect(0, 0, w, h, 1)
+	end
+
+	for _, option in pairs(menu:GetCanvas():GetChildren()) do
+		option:SetFont(font)
+		option:SetTextInset(S(12), 0)
+
+		-- DMenuOption forces a height of 22 in its own PerformLayout
+		option.PerformLayout = function(s, w, h)
+			local contentW = s:GetContentSize()
+
+			s:SetSize(math.max(s:GetParent():GetWide(), contentW + S(24)), S(34))
+
+			DButton.PerformLayout(s, w, h)
+		end
+
+		option.Paint = function(s, w, h)
+			local theme = CurrentTheme()
+
+			s:SetTextColor(s:IsHovered() and theme.accent or theme.text.primary)
+
+			if s:IsHovered() then
+				surface.SetDrawColor(theme.panels.secondary)
+				surface.DrawRect(0, 0, w, h)
+			end
+		end
+	end
+
+	menu:InvalidateLayout(true)
+end
+
 local function MakeComboBox(parent)
 	local combo = vgui.Create("DComboBox", parent)
 	combo:SetFont("BeatrunUI")
@@ -638,41 +738,7 @@ local function MakeComboBox(parent)
 
 		if not IsValid(self.Menu) then return end
 
-		self.Menu.Paint = function(_, w, h)
-			local theme = CurrentTheme()
-
-			surface.SetDrawColor(theme.bg)
-			surface.DrawRect(0, 0, w, h)
-			surface.SetDrawColor(theme.border)
-			surface.DrawOutlinedRect(0, 0, w, h, 1)
-		end
-
-		for _, option in pairs(self.Menu:GetCanvas():GetChildren()) do
-			option:SetFont("BeatrunUI")
-			option:SetTextInset(S(12), 0)
-
-			-- DMenuOption forces a height of 22 in its own PerformLayout
-			option.PerformLayout = function(s, w, h)
-				local contentW = s:GetContentSize()
-
-				s:SetSize(math.max(s:GetParent():GetWide(), contentW + S(24)), S(34))
-
-				DButton.PerformLayout(s, w, h)
-			end
-
-			option.Paint = function(s, w, h)
-				local theme = CurrentTheme()
-
-				s:SetTextColor(s:IsHovered() and theme.accent or theme.text.primary)
-
-				if s:IsHovered() then
-					surface.SetDrawColor(theme.panels.secondary)
-					surface.DrawRect(0, 0, w, h)
-				end
-			end
-		end
-
-		self.Menu:InvalidateLayout(true)
+		StyleMenu(self.Menu, "BeatrunUI")
 	end
 
 	return combo
@@ -769,6 +835,138 @@ local function IsTyping()
 	return IsValid(focus) and focus:GetClassName() == "TextEntry"
 end
 
+local NOTICE_COLORS = {
+	[NOTIFY_GENERIC] = Color(80, 200, 80),
+	[NOTIFY_ERROR] = Color(235, 45, 45),
+	[NOTIFY_UNDO] = Color(230, 180, 60),
+	[NOTIFY_HINT] = Color(70, 120, 255)
+}
+
+local MAX_NOTICES = 6
+local notices = {}
+
+local function RemoveNotice(index)
+	local notice = table.remove(notices, index)
+
+	if IsValid(notice.button) then notice.button:Remove() end
+end
+
+-- kind is one of NOTIFY_*. A notice with the same id is updated in place, the same text is counted.
+-- button is { text, onClick }, a click closes the notice
+local function Notify(text, kind, seconds, id, button)
+	text = L(text)
+	id = id or text
+
+	local notice
+
+	for _, v in ipairs(notices) do
+		if v.id == id then notice = v end
+	end
+
+	if not notice then
+		notice = { id = id, created = RealTime(), count = 0 }
+		table.insert(notices, notice)
+
+		if #notices > MAX_NOTICES then RemoveNotice(1) end
+	end
+
+	notice.count = notice.text == text and notice.count + 1 or 1
+	notice.text = text
+	notice.color = NOTICE_COLORS[kind] or NOTICE_COLORS[NOTIFY_GENERIC]
+	notice.expires = RealTime() + (seconds or 4)
+
+	if notice.count > 1 then text = text .. " x" .. notice.count end
+
+	notice.markup = markup.Parse("<font=BeatrunUISmall>" .. markup.Escape(text) .. "</font>", S(420))
+
+	if not button or IsValid(notice.button) then return end
+
+	-- Only takes the clicks, the overlay draws it with the rest of the notice
+	local panel = vgui.Create("DButton")
+	panel:SetText("")
+	panel:SetCursor("hand")
+	panel.Paint = nil
+
+	panel.DoClick = function()
+		notice.expires = 0
+
+		button.onClick()
+	end
+
+	surface.SetFont("BeatrunUISmall")
+
+	notice.button = panel
+	notice.buttonText = L(button.text)
+	notice.buttonW = surface.GetTextSize(notice.buttonText) + S(20)
+end
+
+net.Receive("BeatrunNotify", function() Notify(net.ReadString(), net.ReadUInt(3), net.ReadUInt(5)) end)
+
+-- An overlay, because menus are popups and cover everything else
+hook.Add("DrawOverlay", "BeatrunNotices", function()
+	if #notices == 0 or gui.IsGameUIVisible() then return end
+
+	local now = RealTime()
+	local theme = CurrentTheme()
+	local pad = S(10)
+
+	-- Set by the course editor, so its panels aren't covered
+	local area = BeatrunUI.NotifyArea
+	local right = area and area.right or ScrW() - S(24)
+	local bottom = area and area.bottom or ScrH() * 0.8
+
+	for i = #notices, 1, -1 do
+		local notice = notices[i]
+		local left = notice.expires - now
+
+		if left <= 0 then
+			RemoveNotice(i)
+
+			continue
+		end
+
+		local buttonW = notice.buttonW or 0
+		local w, h = notice.markup:GetWidth() + pad * 2 + S(3) + buttonW, notice.markup:GetHeight() + pad * 2
+
+		bottom = bottom - h
+		notice.y = Lerp(math.min(RealFrameTime() * 12, 1), notice.y or bottom, bottom)
+
+		local x, y = right - w, math.Round(notice.y)
+
+		surface.SetAlphaMultiplier(math.Clamp(math.min((now - notice.created) / 0.15, left / 0.3), 0, 1))
+
+		surface.SetDrawColor(20, 20, 20, 235)
+		surface.DrawRect(x, y, w, h)
+
+		surface.SetDrawColor(theme.border)
+		surface.DrawOutlinedRect(x, y, w, h, 1)
+
+		surface.SetDrawColor(notice.color)
+		surface.DrawRect(x, y, S(3), h)
+
+		notice.markup:Draw(x + S(3) + pad, y + pad)
+
+		if IsValid(notice.button) then
+			notice.button:SetPos(right - buttonW, y)
+			notice.button:SetSize(buttonW, h)
+
+			if notice.button:IsHovered() then
+				surface.SetDrawColor(ColorAlpha(theme.accent, 90))
+				surface.DrawRect(right - buttonW, y, buttonW, h)
+			end
+
+			surface.SetDrawColor(theme.border)
+			surface.DrawOutlinedRect(right - buttonW, y, buttonW, h, 1)
+
+			draw.SimpleText(notice.buttonText, "BeatrunUISmall", right - buttonW / 2, y + h / 2, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+		surface.SetAlphaMultiplier(1)
+
+		bottom = bottom - S(6)
+	end
+end)
+
 BeatrunUI = {
 	S = S,
 	L = L,
@@ -785,11 +983,14 @@ BeatrunUI = {
 	MakeTextEntry = MakeTextEntry,
 	MakeScroll = MakeScroll,
 	MakeComboBox = MakeComboBox,
+	StyleMenu = StyleMenu,
 	MakeSlider = MakeSlider,
 	MakeTabBar = MakeTabBar,
+	MakeSidebar = MakeSidebar,
 	MakeKeyHint = MakeKeyHint,
 	StyleCheckBox = StyleCheckBox,
 	IsCursorOverUI = IsCursorOverUI,
 	IsLargeWindowOpen = IsLargeWindowOpen,
-	IsTyping = IsTyping
+	IsTyping = IsTyping,
+	Notify = Notify
 }

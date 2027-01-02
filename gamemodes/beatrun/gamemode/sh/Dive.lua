@@ -1,11 +1,17 @@
-local totsugeki = CreateConVar("Beatrun_Totsugeki", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
-local totsugekispam = CreateConVar("Beatrun_TotsugekiSpam", 0, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
-local totsugekiheading = CreateConVar("Beatrun_TotsugekiHeading", 0, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
-local totsugekidir = CreateConVar("Beatrun_TotsugekiDir", 0, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
+CreateConVar("Beatrun_Totsugeki", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
+CreateConVar("Beatrun_TotsugekiSpam", 0, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
+CreateConVar("Beatrun_TotsugekiHeading", 0, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
+CreateConVar("Beatrun_TotsugekiDir", 0, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
 local totsugekiaudio = CreateConVar("Beatrun_TotsugekiAudio", 1, { FCVAR_REPLICATED, FCVAR_ARCHIVE, FCVAR_NOTIFY }, "", 0, 1)
 
 local function Dive(ply, mv, cmd)
-	if (not ply:GetDive() or ply:GetDive() and ply.QuakeJumping and totsugeki:GetBool() and totsugekispam:GetBool()) and ply:GetCrouchJump() and mv:KeyPressed(IN_ATTACK2) then
+	-- Falling on the back ends a dive (a turn in a long flight, a hit by an antlion guard), with both the player can't get up
+	if ply:GetJumpTurn() and ply:GetDive() then
+		ply:SetDive(false)
+		ply:SetCrouchJumpTime(0)
+	end
+
+	if not ply:GetJumpTurn() and (not ply:GetDive() or ply:GetDive() and ply.QuakeJumping and Beatrun_GetRule("totsugeki") and Beatrun_GetRule("totsugekiSpam")) and ply:GetCrouchJump() and mv:KeyPressed(IN_ATTACK2) then
 		local vel = mv:GetVelocity()
 		local vel2 = Vector(vel)
 		vel2.z = 0
@@ -28,7 +34,7 @@ local function Dive(ply, mv, cmd)
 
 		ParkourEvent("divestart", ply)
 
-		if ply:UsingRH() and ply:GetActiveWeapon():GetQuakeJumping() and totsugeki:GetBool() then
+		if ply:UsingRH() and ply:GetActiveWeapon():GetQuakeJumping() and Beatrun_GetRule("totsugeki") then
 			if SERVER then
 				if totsugekiaudio:GetBool() then
 					ply:EmitSound("misc/totsugeki" .. math.random(1, 2) .. ".mp3", 60, 100, 1, CHAN_VOICE)
@@ -51,13 +57,13 @@ local function Dive(ply, mv, cmd)
 
 			local ang = cmd:GetViewAngles()
 
-			if not totsugekiheading:GetBool() then
+			if not Beatrun_GetRule("totsugekiHeading") then
 				ang.x = 0
 			end
 
 			vel:Set(ang:Forward() * 800)
 
-			if not totsugekidir:GetBool() then
+			if not Beatrun_GetRule("totsugekiDir") then
 				vel:Set(vel2)
 				vel:Add(ang:Forward() * 200)
 			end

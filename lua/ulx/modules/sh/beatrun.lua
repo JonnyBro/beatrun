@@ -76,7 +76,7 @@ function ulx.loadcourse(calling_ply, code)
 	code = string.upper(string.Trim(code))
 
 	local base = "https://" .. courseDomain:GetString()
-	local headers = { code = code }
+	local headers = { code = code, format = "2" }
 
 	http.Fetch(base .. "/api/courses/info/" .. code, function(body, _, _, status)
 		local res = util.JSONToTable(body or "")
@@ -134,6 +134,7 @@ function ulx.courserestart(calling_ply, target_plys)
 
 		ply.CPSavePos = nil
 		ply.CPSaveVehicle = nil
+		ply:SetNW2Int("PracticeCP", 0)
 		ply:SetNW2Int("CPNum", 1)
 		ply:Spawn()
 	end
@@ -159,7 +160,7 @@ function ulx.tpcp(calling_ply, target_ply, num)
 
 	if target_ply:InVehicle() then target_ply:ExitVehicle() end
 
-	local pos = cp:GetPos() + Vector(0, 0, 8)
+	local pos = cp:GetStandPos()
 
 	target_ply:SetPos(pos)
 	target_ply:SetLocalVelocity(vector_origin)
@@ -213,7 +214,7 @@ function ulx.invalidaterun(calling_ply, target_plys)
 	for _, ply in ipairs(target_plys) do
 		if ply:GetNW2Int("CPNum", 1) ~= -1 then
 			ply:SetNW2Int("CPNum", -1)
-			ply:SendLua([[notification.AddLegacy("#beatrun.misc.runinvalidated", NOTIFY_ERROR, 5)]])
+			BeatrunNotify(ply, "#beatrun.misc.runinvalidated", NOTIFY_ERROR, 5)
 
 			table.insert(affected, ply)
 		end
@@ -232,9 +233,7 @@ invalidaterun:help("Stops the current run of players, their time won't count unt
 -- !buildperm / !unbuildperm
 function ulx.buildperm(calling_ply, target_plys, should_revoke)
 	for _, ply in ipairs(target_plys) do
-		ply.BuildModePerm = not should_revoke
-
-		if should_revoke and ply.BuildMode and not ply:IsSuperAdmin() then BuildMode_Toggle(ply) end
+		BuildMode_SetPerm(ply, not should_revoke)
 	end
 
 	if should_revoke then
@@ -252,35 +251,36 @@ buildperm:help("Lets players use build mode until they leave the server")
 buildperm:setOpposite("ulx unbuildperm", { _, _, true }, "!unbuildperm")
 
 -- !gamemode
-local GAMEMODES = {
-	datatheft = { global = "GM_DATATHEFT", start = "Beatrun_StartDataTheft", stop = "Beatrun_StopDataTheft" },
-	deathmatch = { global = "GM_DEATHMATCH", start = "Beatrun_StartDeathmatch", stop = "Beatrun_StopDeathmatch" },
-	infection = { global = "GM_INFECTION", start = "Beatrun_StartInfection", stop = "Beatrun_StopInfection" },
-	eventmode = { global = "GM_EVENTMODE", start = "Beatrun_StartEventmode", stop = "Beatrun_StopEventmode" }
-}
+-- ULX loads before the gamemode, so the names can't be taken from BeatrunGamemodes
+local GAMEMODES = { "datatheft", "deathmatch", "infection", "eventmode" }
 
 function ulx.brgamemode(calling_ply, mode)
-	local gm = GAMEMODES[mode]
+	local running = Beatrun_GetGamemode()
 
-	if GetGlobalBool(gm.global) then
-		_G[gm.stop]()
+	if running and running.key == mode then
+		Beatrun_StopGamemode()
 
 		return ulx.fancyLogAdmin(calling_ply, "#A stopped #s", mode)
 	end
 
-	for name, other in pairs(GAMEMODES) do
-		if GetGlobalBool(other.global) then return ULib.tsayError(calling_ply, name .. " is already running", true) end
-	end
+	if running then return ULib.tsayError(calling_ply, running.key .. " is already running", true) end
 
 	if mode == "eventmode" and not IsValid(calling_ply) then return ULib.tsayError(calling_ply, "Event mode needs a player to be its manager", true) end
 	if Course_Name ~= "" then return ULib.tsayError(calling_ply, "Stop the course before starting a gamemode", true) end
-	if not _G[gm.start](calling_ply) then return ULib.tsayError(calling_ply, "Not enough players to start " .. mode, true) end
+
+	local gm
+
+	for _, other in ipairs(BeatrunGamemodes) do
+		if other.key == mode then gm = other end
+	end
+
+	if not Beatrun_StartGamemode(gm, calling_ply) then return ULib.tsayError(calling_ply, "Not enough players to start " .. mode, true) end
 
 	ulx.fancyLogAdmin(calling_ply, "#A started #s", mode)
 end
 
 local brgamemode = ulx.command(CATEGORY_NAME, "ulx brgamemode", ulx.brgamemode, "!gamemode")
-brgamemode:addParam({ type = ULib.cmds.StringArg, completes = table.GetKeys(GAMEMODES), restrictToCompletes = true, hint = "gamemode" })
+brgamemode:addParam({ type = ULib.cmds.StringArg, completes = GAMEMODES, restrictToCompletes = true, hint = "gamemode" })
 brgamemode:defaultAccess(ULib.ACCESS_ADMIN)
 brgamemode:help("Starts or stops a Beatrun gamemode")
 
@@ -343,7 +343,7 @@ eventsuspend:setOpposite("ulx eventunsuspend", { _, _, true }, "!unsuspend")
 
 -- !br
 local SERVER_SETTINGS = {
-	"Beatrun_AllowEntitiesSpawn", "Beatrun_AllowPropSpawn", "Beatrun_AllowWeaponSpawn", "Beatrun_DisableOverdrive",
+	"Beatrun_AllowEntitiesSpawn", "Beatrun_AllowPropSpawn", "Beatrun_AllowWeaponSpawn", "Beatrun_CourseRules", "Beatrun_DisableOverdrive",
 	"Beatrun_Disarm", "Beatrun_Dropkick", "Beatrun_HealthRegen", "Beatrun_InfectionGameTime", "Beatrun_InfectionStartTime",
 	"Beatrun_Kickglitch", "Beatrun_LedgeGrabDamage", "Beatrun_LeRealisticClimbing", "Beatrun_PuristModeForce",
 	"Beatrun_PuristWallrun", "Beatrun_QuakeJump", "Beatrun_RandomLoadouts", "Beatrun_RollSpeedLoss", "Beatrun_SideStep",

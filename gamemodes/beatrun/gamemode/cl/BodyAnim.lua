@@ -3,6 +3,7 @@ local playermodelbones = { "ValveBiped.Bip01_R_Clavicle", "ValveBiped.Bip01_R_Up
 CreateClientConVar("Beatrun_ModelScale", "1", true, true, "Global model scale for Beatrun body animation models")
 CreateClientConVar("Beatrun_BodyScale", "1", true, false, "Body scale for Beatrun body animations")
 CreateClientConVar("Beatrun_ArmBodyScale", "1", true, false, "Arm scale for Beatrun body animations")
+local cameratilt = CreateClientConVar("Beatrun_CameraTilt", "100", true, false, "", 0, 200)
 
 timer.Simple(0.05, function()
 	if not IsValid(BodyAnimMDL) then return end
@@ -171,7 +172,6 @@ camjoint = "eyes"
 
 BodyAnimCrouchLerp = 1
 BodyAnimCrouchLerpZ = 0
-BodyAnimFootDrop = 0
 BodyAnimLimitEase = false
 
 CamShake = false
@@ -182,6 +182,7 @@ local lastangy = 0
 
 viewtiltlerp = Angle()
 ViewTiltAngle = Angle()
+local tiltspeed = 0
 
 local BodyAnimStartPos = Vector()
 local view = {}
@@ -238,7 +239,7 @@ function RemoveBodyAnim(noang)
 			BodyAnimWEPMDL:Remove()
 		end
 
-		if not noang then
+		if not noang and not BuildMode then
 			ply:SetEyeAngles(newang)
 		end
 
@@ -679,7 +680,7 @@ end
 
 
 function BodyAnimCalcView2(ply, pos, angles, fov, ...)
-	if calcviewrunning then return end
+	if calcviewrunning or BuildMode then return end
 
 	-- util.ScreenShake modifies the incoming view origin. Preserve that offset
 	-- when replacing the normal player view with the BodyAnim attachment.
@@ -742,8 +743,6 @@ function BodyAnimCalcView2(ply, pos, angles, fov, ...)
 						BodyAnimCrouchLerp = math.Approach(BodyAnimCrouchLerp, 1, FrameTime() * 5)
 					end
 				end
-
-				pos.z = pos.z - BodyAnimFootDrop
 
 				if BodyAnimPosEaseLerp < 1 then
 					local easedpos = LerpVector(BodyAnimPosEaseLerp, BodyAnimPosEase, pos)
@@ -873,6 +872,10 @@ function BodyAnimCalcView2(ply, pos, angles, fov, ...)
 				viewtiltlerp.y = math.ApproachAngle(viewtiltlerp.y, target, FrameTime() * (1 + math.abs(math.AngleDifference(viewtiltlerp.y, target)) * 5))
 
 				local MEAngDiff = math.AngleDifference(viewtiltlerp.y, not lockang and lastangy or ply.OrigEyeAng.y) * 0.15
+
+				-- Eased, or the camera would jerk when the player stops in the middle of a turn
+				tiltspeed = math.Approach(tiltspeed, math.min(ply:GetVelocity():Length2D() / 325, 1), FrameTime() * 3)
+				MEAngDiff = MEAngDiff * tiltspeed * 1.5 * cameratilt:GetFloat() / 100
 
 				ViewTiltAngle = Angle(0, 0, MEAngDiff + viewtiltlerp.z)
 				view.angles:Add(ViewTiltAngle)
@@ -1027,6 +1030,8 @@ hook.Add("CreateMove", "BodyAnim_Mouse", function(cmd)
 end)
 
 hook.Add("InputMouseApply", "BodyAnim_Mouse", function(cmd)
+	if BuildMode then return end
+
 	local newvalues = false
 
 	if lockang and not has_tool_equipped then

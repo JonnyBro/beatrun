@@ -75,6 +75,7 @@ function PLAYER:SetupDataTables()
 	self.Player:NetworkVar("Angle", 1, "QuickturnAng")
 
 	self.Player:NetworkVar("Bool", 5, "WallrunElevated")
+	self.Player:NetworkVar("Float", 31, "WallrunDelay")
 
 	--We have to store this info on the player as multiple people can use one swingbar
 	self.Player:NetworkVar("Float", 11, "SBOffset")
@@ -123,7 +124,7 @@ function PLAYER:SetupDataTables()
 end
 
 function PLAYER:Loadout()
-	if GetGlobalBool("GM_DATATHEFT") or GetGlobalBool("GM_DEATHMATCH") then
+	if Beatrun_IsArmedGamemode() then
 		BeatrunGiveGMLoadout(self.Player)
 	else
 		self.Player:RemoveAllAmmo()
@@ -246,9 +247,10 @@ function PLAYER:Spawn()
 	ply:SetWeaponColor(col)
 
 	local CPSave = false
+	local practicing = Beatrun_LoadPractice(ply)
 
-	if Course_Name ~= "" and Course_StartPos ~= vector_origin then
-		if ply:GetInfoNum("Beatrun_CPSave", 0) >= 1 and ply:GetNW2Float("CPNum", 1) > 1 and ply.CPSavePos and ply.LastSpawnTime + 0.6 < CurTime() then
+	if practicing or (Course_Name ~= "" or ply.BuildModePlaying) and Course_StartPos ~= vector_origin then
+		if practicing or ply:GetInfoNum("Beatrun_CPSave", 0) >= 1 and ply:GetNW2Float("CPNum", 1) > 1 and ply.CPSavePos and ply.LastSpawnTime + 0.6 < CurTime() then
 			ply:SetPos(ply.CPSavePos)
 			ply:SetEyeAngles(ply.CPSaveAng)
 			ply:SetLocalVelocity(ply.CPSaveVel)
@@ -282,14 +284,30 @@ function PLAYER:Spawn()
 		ply:SetNW2Float("CPNum", 1)
 	end
 
+	if practicing then
+		ply:SetNW2Int("CPNum", Beatrun_GetPractice(ply) + 1)
+
+		ply.SpawnFreezeTime = nil
+
+		net.Start("BeatrunSpawn")
+			net.WriteFloat(CurTime())
+			net.WriteBool(false)
+			net.WriteUInt(Beatrun_GetPractice(ply), 10)
+		net.Send(ply)
+	end
+
 	if not CPSave then
 		ply.Course_StartTime = CurTime() + 2 * faststartmult
 
 		net.Start("BeatrunSpawn")
 			net.WriteFloat(CurTime())
+			net.WriteBool(ply.BuildModePlaying or false)
+			net.WriteUInt(0, 10)
 		net.Send(ply)
 
 		ply.SpawnFreezeTime = CurTime() + 1.75 * faststartmult
+
+		BuildModeRestartSpawnables(ply)
 	end
 
 	ply:SetCustomCollisionCheck(true)
@@ -314,7 +332,7 @@ function PLAYER:Spawn()
 end
 
 function GM:IsSpawnpointSuitable(ply, spawnpointent, bMakeSuitable)
-	if not GetGlobalBool("GM_DATATHEFT") and not GetGlobalBool("GM_DEATHMATCH") then return end
+	if not Beatrun_IsArmedGamemode() then return end
 
 	local pos = spawnpointent:GetPos()
 
@@ -337,7 +355,7 @@ function GM:IsSpawnpointSuitable(ply, spawnpointent, bMakeSuitable)
 	return true
 end
 
-hook.Add("SetupMove", "SpawnFreeze", function(ply, mv, cmd) if ply.SpawnFreezeTime and Course_Name ~= "" and Course_StartPos ~= vector_origin and Course_StartPos and ply.SpawnFreezeTime > CurTime() then mv:SetOrigin(Course_StartPos) end end)
+hook.Add("SetupMove", "SpawnFreeze", function(ply, mv, cmd) if ply.SpawnFreezeTime and (Course_Name ~= "" or ply.BuildModePlaying) and Course_StartPos ~= vector_origin and Course_StartPos and ply.SpawnFreezeTime > CurTime() then mv:SetOrigin(Course_StartPos) end end)
 hook.Add("ShouldCollide", "Beatrun_NoPlayerCollisions", function(ent1, ent2) if ent1:IsPlayer() and ent2.NoPlayerCollisions then return false end end)
 
 if SERVER then
@@ -386,8 +404,10 @@ function meta:ResetParkourState()
 	self:SetQuickturn(false)
 	self:SetGrappling(false)
 	self:SetSwingbar(nil)
+	self:SetSwingpipe(nil)
 	self:SetZipline(nil)
 	self:SetLadder(nil)
+	self:SetBalanceEntity(nil)
 	self:SetMantle(0)
 	self:SetWallrun(0)
 	self:SetMEMoveLimit(0)
@@ -405,6 +425,7 @@ function meta:ResetParkourState()
 	self:SetQuickturnTime(0)
 	self:SetMeleeTime(0)
 	self:SetMeleeDelay(0)
+	self:SetWallrunDelay(0)
 	self:SetJumpTurn(false)
 	self:SetDive(false)
 	self:SetDiveSliding(false)
@@ -434,6 +455,7 @@ function meta:ResetParkourTimes()
 	self:SetClimbingTime(0)
 	self:SetWallrunTime(0)
 	self:SetWallrunSoundTime(0)
+	self:SetWallrunDelay(0)
 	self:SetSlidingTime(0)
 	self:SetSlidingDelay(0)
 	self:SetCrouchJumpTime(0)

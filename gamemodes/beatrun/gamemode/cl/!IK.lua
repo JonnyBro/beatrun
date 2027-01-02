@@ -1,7 +1,5 @@
 BeatrunIK = BeatrunIK or {}
 
--- NOTE: Left the comments because big scary math
-
 -- Middle joint position for a two-bone chain root -> mid -> end when the end has to reach a new target.
 -- Keeps the joint in its current bend plane, falls back to bending towards px/py/pz when the chain is straight
 function BeatrunIK.SolveTwoBone(rx, ry, rz, mx, my, mz, ex, ey, ez, tx, ty, tz, px, py, pz)
@@ -95,8 +93,9 @@ local function BeginPass(ent)
 	return saved
 end
 
--- Use this instead of AddCallback("BuildBonePositions") for anything that moves bones with BeatrunIK
-function BeatrunIK.AddBoneCallback(ent, func)
+-- Use this instead of AddCallback("BuildBonePositions") for anything that moves bones with BeatrunIK.
+-- Hook order is random, pass first if the others have to see the bones already moved
+function BeatrunIK.AddBoneCallback(ent, func, first)
 	local callbacks = ent.BeatrunIKCallbacks
 
 	if not callbacks then
@@ -112,7 +111,7 @@ function BeatrunIK.AddBoneCallback(ent, func)
 		end)
 	end
 
-	callbacks[#callbacks + 1] = func
+	table.insert(callbacks, first and 1 or #callbacks + 1, func)
 end
 
 -- Moves a bone by x -> q + R(x - p), rotating its orientation by R as well

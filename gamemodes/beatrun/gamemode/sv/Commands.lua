@@ -91,7 +91,7 @@ AddCommand("votemode", function(ply, args, flags)
 
 	local mode = args[1] or ""
 	if not isValidGamemode(mode) then
-		ply:ChatPrint("Invalid gamemode \"" .. mode .. "\".\nAvailable modes (alias):\n- Freeplay (fp)\n- Deathmatch (dm)\n- Infection (infect)\n- Data Theft (dt)")
+		ply:ChatPrint("Invalid gamemode \"" .. mode .. "\".\nAvailable modes (alias):\n" .. VoteGamemodeList)
 		return
 	end
 

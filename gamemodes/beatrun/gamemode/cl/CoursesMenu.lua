@@ -21,14 +21,16 @@ local currentMap = game.GetMap()
 Beatrun_MapImageCache = Beatrun_MapImageCache or {}
 
 local CACHE_LIFETIME = 120
-local UploadCourseFile, OpenConfirmPopup
+local UploadCourseFile, OpenConfirmPopup, AskAddons
 local databaseCourseCode, localCourseFile
 -- Database courses with the same content (one file uploaded twice) share a CRC, so the record also gets the code it was downloaded with
 local courseCodes = {}
 
 local function RememberCourseCode(code, raw)
 	local json = raw and (util.Decompress(raw) or raw)
-	if code and json then courseCodes[util.CRC(json)] = code end
+	local course, id = Beatrun_DecodeCourse(json)
+
+	if code and course then courseCodes[id] = code end
 end
 
 -- One token per domain, so pointing Beatrun_Domain somewhere else never sends the token of the real database there
@@ -62,7 +64,7 @@ do
 	end
 end
 
-local Frame, List, OnlinePager, LocalPanel, CodePanel, BrowsePanel, ProfilePanel, SettingsPanel, PopupFrame
+local Frame, List, OnlinePager, LocalPanel, AutosavePanel, PracticePanel, CodePanel, BrowsePanel, ProfilePanel, SettingsPanel, PopupFrame
 
 local function SanitizeString(str)
 	str = string.lower(str)
@@ -265,9 +267,30 @@ local function WrapText(text, font, width)
 	return lines
 end
 
-local function OpenCourseSaveMenu()
+local function UrlEncode(str)
+	return string.gsub(str, "[^%w%-_%.~]", function(c) return string.format("%%%02X", string.byte(c)) end)
+end
+
+local function UpdateOnlineCourse(path, code)
+	local raw = file.Read(path, "DATA")
+	local _, id = Beatrun_DecodeCourse(raw and (util.Decompress(raw) or raw))
+
+	local function Ask()
+		OpenConfirmPopup("#beatrun.coursesmenu.save.updateconfirm.title", L("beatrun.coursesmenu.save.updateconfirm"):format(code), function() UploadCourseFile(path, code) end, true, 220)
+	end
+
+	http.Fetch(SiteUrl() .. "/api/courses/info/" .. UrlEncode(code), function(body)
+		local res = util.JSONToTable(body or "")
+		local crc = res and istable(res.data) and res.data.crc
+
+		if crc and tostring(crc) == id then return UploadCourseFile(path, code) end
+
+		Ask()
+	end, Ask)
+end
+
+local function ShowCourseSaveMenu(data, warnings)
 	local frame = CreatePopup("#beatrun.coursesmenu.localpage.savecourse", 460, 400)
-	local data = CourseData()
 	local hasKey = GetToken() ~= nil
 	local padL, padT, padR, padB = frame:GetDockPadding()
 	local width = frame:GetWide() - padL - padR
@@ -338,9 +361,9 @@ local function OpenCourseSaveMenu()
 	for _, filename in ipairs(file.Find(localDir .. "*.txt", "DATA") or {}) do
 		local raw = file.Read(localDir .. filename, "DATA")
 		local json = raw and (util.Decompress(raw) or raw)
-		local tbl = Beatrun_ParseCourse(json)
+		local course = Beatrun_DecodeCourse(json)
 
-		if istable(tbl) and isstring(tbl[5]) then localNames[filename] = string.lower(string.Trim(tbl[5])) end
+		if course and isstring(course.name) then localNames[filename] = string.lower(string.Trim(course.name)) end
 	end
 
 	local loadedFile = Course_Name ~= "" and localCourseFile and localNames[localCourseFile] and localCourseFile or nil
@@ -378,9 +401,13 @@ local function OpenCourseSaveMenu()
 	local Relayout
 
 	Section("#beatrun.coursesmenu.save.summary")
-	Text(L("beatrun.coursesmenu.save.counts"):format(#data[1], #data[6], #data[2], #data[8]), CurrentTheme().text.primary, 0)
+	Text(L("beatrun.coursesmenu.save.counts"):format(#data.props, #data.entities, #data.cps, #data.spawnables), CurrentTheme().text.primary, 0)
 
-	if #data[2] == 0 then Text("#beatrun.coursesmenu.save.nocheckpoints", CurrentTheme().accent, S(6)) end
+	if #data.cps == 0 then Text("#beatrun.coursesmenu.save.nocheckpoints", CurrentTheme().accent, S(6)) end
+
+	for _, warning in ipairs(warnings) do
+		Text(L("beatrun.coursesmenu.save.warning." .. warning[1]):format(warning[2]), CurrentTheme().accent, S(6))
+	end
 
 	local function UpdateDatabaseOptions()
 		local updating = hasKey and updateCheck:GetChecked()
@@ -403,24 +430,25 @@ local function OpenCourseSaveMenu()
 	end
 
 	local function Finish(name, speed, updateCode, upload, replaceFile)
-		local saved = SaveCourse(name, speed)
-		if not saved then return end
+		SaveCourse(name, speed, function(saved)
+			if not saved then return end
 
-		local path = localDir .. saved .. ".txt"
+			local path = localDir .. saved .. ".txt"
 
-		notification.AddLegacy(L("beatrun.coursesmenu.notification.save.success"):format(path), NOTIFY_GENERIC, 6)
+			BeatrunUI.Notify(L("beatrun.coursesmenu.notification.save.success"):format(path), NOTIFY_GENERIC, 6)
 
-		if replaceFile and replaceFile ~= saved .. ".txt" then file.Delete(localDir .. replaceFile, "DATA") end
+			if replaceFile and replaceFile ~= saved .. ".txt" then file.Delete(localDir .. replaceFile, "DATA") end
 
-		localCourseFile = saved .. ".txt"
+			localCourseFile = saved .. ".txt"
 
-		if IsValid(LocalPanel) then BuildLocalPage() end
+			if IsValid(LocalPanel) then BuildLocalPage() end
 
-		if updateCode then
-			OpenConfirmPopup("#beatrun.coursesmenu.save.updateconfirm.title", L("beatrun.coursesmenu.save.updateconfirm"):format(updateCode), function() UploadCourseFile(path, updateCode) end, true, 220)
-		elseif upload then
-			UploadCourseFile(path)
-		end
+			if updateCode then
+				UpdateOnlineCourse(path, updateCode)
+			elseif upload then
+				UploadCourseFile(path)
+			end
+		end)
 	end
 
 	local function AskReplace(oldFile, sameName, onChoice)
@@ -498,6 +526,10 @@ local function OpenCourseSaveMenu()
 	entry:SetCaretPos(#entry:GetValue())
 end
 
+local function OpenCourseSaveMenu()
+	RequestCourse("", 0, function(json, warnings) ShowCourseSaveMenu(Beatrun_DecodeCourse(json), warnings) end)
+end
+
 function OpenConfirmPopup(title, message, onConfirm, danger, height)
 	local frame = CreatePopup(title, 520, height or 200)
 	MakePopupButtons(frame, {
@@ -532,13 +564,15 @@ local function SaveCourseToFile(mapName, code, data)
 end
 
 local function FetchAndSaveCourse(course)
+	-- Without format the site thinks it's an old version of the game
 	local headers = {
-		code = course.code
+		code = course.code,
+		format = "2"
 	}
 
 	http.Fetch(SiteUrl() .. "/api/courses/download", function(body, _, _, code)
 		if code ~= 200 then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			LogApiError("/api/courses/download", code, body)
 
 			return
@@ -546,7 +580,7 @@ local function FetchAndSaveCourse(course)
 
 		local res = util.JSONToTable(body)
 		if res and res.code and res.code ~= 200 then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			LogApiError("/api/courses/download", code, body, res)
 
 			return
@@ -556,7 +590,7 @@ local function FetchAndSaveCourse(course)
 
 		local valid, err = Beatrun_CheckCourseData(data)
 		if not valid then
-			notification.AddLegacy(language.GetPhrase("beatrun.coursesmenu.notification.invalid"):format(err), NOTIFY_ERROR, 6)
+			BeatrunUI.Notify(language.GetPhrase("beatrun.coursesmenu.notification.invalid"):format(err), NOTIFY_ERROR, 6)
 			print("[BR] Course " .. course.code .. " rejected: " .. err)
 
 			return
@@ -566,26 +600,27 @@ local function FetchAndSaveCourse(course)
 
 		RememberCourseCode(course.code, data)
 		if not path then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.save.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.save.failed", NOTIFY_ERROR, 4)
 
 			return
 		end
 
-		notification.AddLegacy(language.GetPhrase("#beatrun.coursesmenu.notification.save.success"):format(path), NOTIFY_GENERIC, 4)
+		BeatrunUI.Notify(language.GetPhrase("#beatrun.coursesmenu.notification.save.success"):format(path), NOTIFY_GENERIC, 4)
 	end, function(err)
-		notification.AddLegacy("#beatrun.coursesmenu.notification.openconsole", NOTIFY_ERROR, 4)
+		BeatrunUI.Notify("#beatrun.coursesmenu.notification.openconsole", NOTIFY_ERROR, 4)
 		print("> /api/courses/download\nError: ", err)
 	end, headers)
 end
 
-local function FetchAndStartCourse(code)
+local function FetchAndStartCourse(code, edit)
 	local headers = {
-		code = code
+		code = code,
+		format = "2"
 	}
 
 	http.Fetch(SiteUrl() .. "/api/courses/download", function(body, _, _, status)
 		if status ~= 200 then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			LogApiError("/api/courses/download", status, body)
 
 			return
@@ -593,22 +628,26 @@ local function FetchAndStartCourse(code)
 
 		local res = util.JSONToTable(body)
 		if res and res.code and res.code ~= 200 then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			LogApiError("/api/courses/download", status, body, res)
 
 			return
 		end
 
 		local data = util.Base64Decode(body)
-		if not LoadCourseRaw(data) then return end
+		local course = Beatrun_CheckCourseData(data)
 
-		databaseCourseCode = code
-		localCourseFile = nil
+		AskAddons(course and course.addons, function()
+			if not LoadCourseRaw(data, edit) then return end
 
-		RememberCourseCode(code, data)
-		notification.AddLegacy(language.GetPhrase("#beatrun.coursesmenu.notification.startingcourse"):format(code), NOTIFY_GENERIC, 4)
+			databaseCourseCode = code
+			localCourseFile = nil
+
+			RememberCourseCode(code, data)
+			BeatrunUI.Notify(language.GetPhrase("#beatrun.coursesmenu.notification.startingcourse"):format(code), NOTIFY_GENERIC, 4)
+		end)
 	end, function(err)
-		notification.AddLegacy("#beatrun.coursesmenu.notification.openconsole", NOTIFY_ERROR, 4)
+		BeatrunUI.Notify("#beatrun.coursesmenu.notification.openconsole", NOTIFY_ERROR, 4)
 		print("> /api/courses/download\nError: ", err)
 	end, headers)
 end
@@ -617,14 +656,14 @@ function UploadCourseFile(course, updateCode)
 	local token = GetToken()
 
 	if not token then
-		notification.AddLegacy("#beatrun.coursesmenu.notification.nokey", NOTIFY_ERROR, 4)
+		BeatrunUI.Notify("#beatrun.coursesmenu.notification.nokey", NOTIFY_ERROR, 4)
 
 		return
 	end
 
 	local raw = file.Read(course, "DATA")
 	if not raw then
-		notification.AddLegacy("#beatrun.coursesmenu.notification.read.failed", NOTIFY_ERROR, 4)
+		BeatrunUI.Notify("#beatrun.coursesmenu.notification.read.failed", NOTIFY_ERROR, 4)
 
 		return
 	end
@@ -647,7 +686,7 @@ function UploadCourseFile(course, updateCode)
 			local duplicate = res and istable(res.data) and res.data.duplicate
 
 			if isstring(duplicate) then
-				notification.AddLegacy(L("beatrun.coursesmenu.notification.upload.duplicate"):format(duplicate), NOTIFY_ERROR, 8)
+				BeatrunUI.Notify(L("beatrun.coursesmenu.notification.upload.duplicate"):format(duplicate), NOTIFY_ERROR, 8)
 				print("> " .. tostring(res.message))
 
 				return
@@ -660,7 +699,7 @@ function UploadCourseFile(course, updateCode)
 			if banReason then
 				ShowBannedPopup(banReason)
 			else
-				notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+				BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			end
 
 			LogApiError(endpoint, code, body)
@@ -670,7 +709,7 @@ function UploadCourseFile(course, updateCode)
 
 		local res = util.JSONToTable(body)
 		if res and res.code and res.code ~= 200 then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			LogApiError(endpoint, code, body, res)
 
 			return
@@ -679,19 +718,19 @@ function UploadCourseFile(course, updateCode)
 		if updateCode then
 			local removed = res and istable(res.data) and res.data.removedRecords or 0
 
-			notification.AddLegacy(L("beatrun.coursesmenu.notification.update.success"):format(updateCode, removed), NOTIFY_GENERIC, 6)
+			BeatrunUI.Notify(L("beatrun.coursesmenu.notification.update.success"):format(updateCode, removed), NOTIFY_GENERIC, 6)
 		else
-			notification.AddLegacy("#beatrun.coursesmenu.notification.upload.success", NOTIFY_GENERIC, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.upload.success", NOTIFY_GENERIC, 4)
 		end
 
 		print("> " .. tostring(res and res.message or body))
 	end, function(err)
-		notification.AddLegacy("#beatrun.coursesmenu.notification.openconsole", NOTIFY_ERROR, 4)
+		BeatrunUI.Notify("#beatrun.coursesmenu.notification.openconsole", NOTIFY_ERROR, 4)
 		print("> " .. endpoint .. "\nError: ", err)
 	end, headers)
 end
 
-local function StartOnlineCourse(v)
+local function StartOnlineCourse(v, edit)
 	if v.workshopId and not steamworks.IsSubscribed(v.workshopId) then
 		local frame = CreatePopup("#beatrun.coursesmenu.onlinepage.start", 560, 220)
 
@@ -708,7 +747,7 @@ local function StartOnlineCourse(v)
 				text = "#beatrun.coursesmenu.onlinepage.iknowwhatimdoing",
 				style = "danger",
 				onClick = function()
-					FetchAndStartCourse(v.code)
+					FetchAndStartCourse(v.code, edit)
 
 					ClosePopup()
 
@@ -722,7 +761,7 @@ local function StartOnlineCourse(v)
 		return
 	end
 
-	FetchAndStartCourse(v.code)
+	FetchAndStartCourse(v.code, edit)
 
 	if IsValid(Frame) then Frame:Close() end
 end
@@ -754,6 +793,9 @@ local function ToMenuCourse(data)
 		downloadCount = data.downloadCount or 0,
 		runsCount = data.runsCount or 0,
 		elementsCount = data.elementsCount or 0,
+		revision = data.revision or 1,
+		crc = data.crc,
+		authorTime = data.authorTime,
 		players = data.players or 0,
 		checkpoints = data.checkpoints,
 		bestTime = data.bestTime,
@@ -765,27 +807,23 @@ local function ToMenuCourse(data)
 	}
 end
 
-local function UrlEncode(str)
-	return string.gsub(str, "[^%w%-_%.~]", function(c) return string.format("%%%02X", string.byte(c)) end)
-end
-
 local function GetRunSettings()
 	return {
-		purist = GetConVar("Beatrun_PuristMode"):GetBool() or GetConVar("Beatrun_PuristModeForce"):GetBool(),
-		puristWallrun = GetConVar("Beatrun_PuristWallrun"):GetBool(),
-		kickGlitch = GetConVar("Beatrun_KickGlitch"):GetInt(),
+		purist = Beatrun_IsPurist(LocalPlayer()),
+		puristWallrun = Beatrun_GetRule("puristWallrun"),
+		kickGlitch = Beatrun_GetRule("kickGlitch"),
 		speedLimit = Beatrun_GetSpeedLimit(),
 		gravity = math.Round(GetConVar("sv_gravity"):GetFloat(), 2),
 		airAccelerate = math.Round(GetConVar("sv_airaccelerate"):GetFloat(), 2),
-		overdrive = not GetConVar("Beatrun_DisableOverdrive"):GetBool(),
-		rollSpeedLoss = GetConVar("Beatrun_RollSpeedLoss"):GetBool(),
-		dropkick = GetConVar("Beatrun_Dropkick"):GetBool(),
-		quakeJump = GetConVar("Beatrun_QuakeJump"):GetBool(),
-		sideStep = GetConVar("Beatrun_SideStep"):GetBool(),
-		totsugeki = GetConVar("Beatrun_Totsugeki"):GetBool(),
-		totsugekiSpam = GetConVar("Beatrun_TotsugekiSpam"):GetBool(),
-		totsugekiHeading = GetConVar("Beatrun_TotsugekiHeading"):GetBool(),
-		totsugekiDir = GetConVar("Beatrun_TotsugekiDir"):GetBool(),
+		overdrive = Beatrun_GetRule("overdrive"),
+		rollSpeedLoss = Beatrun_GetRule("rollSpeedLoss"),
+		dropkick = Beatrun_GetRule("dropkick"),
+		quakeJump = Beatrun_GetRule("quakeJump"),
+		sideStep = Beatrun_GetRule("sideStep"),
+		totsugeki = Beatrun_GetRule("totsugeki"),
+		totsugekiSpam = Beatrun_GetRule("totsugekiSpam"),
+		totsugekiHeading = Beatrun_GetRule("totsugekiHeading"),
+		totsugekiDir = Beatrun_GetRule("totsugekiDir"),
 		quickturnGround = GetConVar("Beatrun_QuickturnGround"):GetBool()
 	}
 end
@@ -816,6 +854,7 @@ end)
 
 function Beatrun_SubmitCourseRecord(time, splits)
 	if not submitRecords:GetBool() then return end
+	if Beatrun_RulesIgnored() then return end
 	if Course_Name == "" or not Course_ID or Course_ID == "" then return end
 	if not time or time <= 0 or not splits then return end
 
@@ -840,7 +879,7 @@ function Beatrun_SubmitCourseRecord(time, splits)
 		if code == 404 then return end -- Course is not in the database
 
 		if code == 202 then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.record.pending", NOTIFY_HINT, 6)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.record.pending", NOTIFY_HINT, 6)
 
 			return
 		end
@@ -848,7 +887,7 @@ function Beatrun_SubmitCourseRecord(time, splits)
 		local banReason = GetBanReason(body)
 
 		if banReason then
-			notification.AddLegacy("#beatrun.coursesmenu.notification.banned", NOTIFY_ERROR, 6)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.banned", NOTIFY_ERROR, 6)
 			print("> /api/courses/records\n" .. L("beatrun.coursesmenu.banned.text"):format(banReason))
 
 			return
@@ -857,17 +896,17 @@ function Beatrun_SubmitCourseRecord(time, splits)
 		local res = util.JSONToTable(body or "")
 
 		if code ~= 200 or not res or not res.data then
-			if code == 400 then notification.AddLegacy("#beatrun.coursesmenu.notification.record.rejected", NOTIFY_ERROR, 5) end
+			if code == 400 then BeatrunUI.Notify("#beatrun.coursesmenu.notification.record.rejected", NOTIFY_ERROR, 5) end
 
 			LogApiError("/api/courses/records", code, body, res)
 			return
 		end
 
 		if res.data.personalBest then
-			notification.AddLegacy(language.GetPhrase("#beatrun.coursesmenu.notification.record.pb"):format(res.data.position), NOTIFY_GENERIC, 5)
+			BeatrunUI.Notify(language.GetPhrase("#beatrun.coursesmenu.notification.record.pb"):format(res.data.position), NOTIFY_GENERIC, 5)
 			surface.PlaySound("buttons/bell1.wav")
 		else
-			notification.AddLegacy(language.GetPhrase("#beatrun.coursesmenu.notification.record.saved"):format(res.data.position), NOTIFY_HINT, 4)
+			BeatrunUI.Notify(language.GetPhrase("#beatrun.coursesmenu.notification.record.saved"):format(res.data.position), NOTIFY_HINT, 4)
 		end
 	end, function(err) print("> /api/courses/records\nError: ", err) end, headers)
 end
@@ -995,6 +1034,34 @@ local function MakeRow(parent, height)
 	return row
 end
 
+-- From pixelarticons, (c) 2019 Gerrit Halfmann, MIT license
+local medalicon = Material("vgui/medal.png")
+
+local function AddMedal(name, id, authortime)
+	if not isstring(id) or not string.match(id, "^%d+$") then return end
+
+	local medal = BeatrunMedals[Beatrun_GetMedal(Beatrun_LocalTime(id), tonumber(authortime))]
+	if not medal then return end
+
+	local icon = vgui.Create("DPanel", name)
+	icon:SetTooltip(L("beatrun.finish.medal"):format(L("beatrun.medal." .. medal.id)))
+	icon.Paint = function(self, w, h)
+		surface.SetDrawColor(medal.color)
+		surface.SetMaterial(medalicon)
+		surface.DrawTexturedRect(0, 0, w, h)
+	end
+
+	-- Labels ignore the mouse, the tooltip needs it
+	name:SetMouseInputEnabled(true)
+
+	name.PerformLayout = function(self, w, h)
+		local size = h > 24 and h - h % 24 or h
+
+		icon:SetSize(size, size)
+		icon:SetPos(math.min(self:GetTextSize() + S(10), w - size), math.floor((h - size) / 2))
+	end
+end
+
 local function MakeRowButton(row, text, style, onClick)
 	local btn = MakeButton(row, text, style)
 	btn:SetWide(math.max(btn:GetWide(), S(110)))
@@ -1066,59 +1133,82 @@ local function CopyCodeLink(parent, code, font)
 	end, CurrentTheme().text.primary)
 end
 
+function AskAddons(ids, onStart)
+	local missing = Beatrun_MissingAddons(ids)
+	if #missing == 0 then return onStart() end
+
+	local frame = CreatePopup("#beatrun.coursesmenu.addons.title", 620, 460)
+
+	MakePopupButtons(frame, {
+		{
+			text = "#beatrun.coursesmenu.addons.start",
+			style = "danger",
+			onClick = function()
+				ClosePopup()
+				onStart()
+			end
+		},
+		{ text = "#beatrun.misc.cancel", style = "secondary", onClick = ClosePopup }
+	})
+
+	local info = MakeLabel(frame, "#beatrun.coursesmenu.addons.info", "BeatrunUISmall", CurrentTheme().text.muted)
+	info:Dock(TOP)
+	info:DockMargin(0, 0, 0, S(10))
+	info:SetWrap(true)
+	info:SetAutoStretchVertical(true)
+
+	local scroll = MakeScroll(frame)
+	scroll:DockMargin(0, 0, 0, S(12))
+
+	for _, id in ipairs(missing) do
+		local row = MakeRow(scroll, 52)
+		MakeRowButton(row, "#beatrun.coursesmenu.addons.open", "secondary", function() gui.OpenURL("https://steamcommunity.com/sharedfiles/filedetails/?id=" .. id) end)
+
+		local name = MakeLabel(row, id)
+		name:Dock(FILL)
+
+		steamworks.FileInfo(id, function(result)
+			if IsValid(name) and result and result.title then name:SetText(result.title) end
+		end)
+	end
+end
+
 -- Local courses
-function BuildLocalPage()
-	if not IsValid(LocalPanel) then return end
+local function MoveCourseFile(path, mapName, filename)
+	local newPath, dir = CourseFilePath(mapName, string.StripExtension(filename))
 
-	LocalPanel:Clear()
+	if newPath then file.CreateDir(dir) end
 
-	local isSuperAdmin = LocalPlayer():IsSuperAdmin()
-	local bar = MakeToolbar(LocalPanel)
-
-	local saveBtn = MakeButton(bar, "#beatrun.coursesmenu.localpage.savecourse", "primary")
-	saveBtn:Dock(LEFT)
-	saveBtn:DockMargin(0, 0, S(8), 0)
-	saveBtn.DoClick = function() OpenCourseSaveMenu() end
-
-	local buildBtn = MakeButton(bar, "#beatrun.coursesmenu.localpage.buildmode", "secondary")
-	buildBtn:Dock(LEFT)
-	buildBtn:DockMargin(0, 0, S(8), 0)
-	buildBtn:SetEnabled(isSuperAdmin)
-	buildBtn.DoClick = function()
-		LocalPlayer():ConCommand("beatrun_buildmode")
-		if IsValid(Frame) then Frame:Close() end
+	if not newPath or file.Exists(newPath, "DATA") or not file.Rename(path, newPath) then
+		return BeatrunUI.Notify("#beatrun.coursesmenu.move.failed", NOTIFY_ERROR, 5)
 	end
 
-	local exitBtn = MakeButton(bar, "#beatrun.coursesmenu.localpage.freeplay", "secondary")
-	exitBtn:Dock(LEFT)
-	exitBtn:SetEnabled(isSuperAdmin)
-	exitBtn.DoClick = function()
-		if CourseGhost:GetBool() then StopGhostRecording(false, false) end
-		net.Start("Course_Stop")
-		net.SendToServer()
+	BeatrunUI.Notify(L("beatrun.coursesmenu.move.success"):format(newPath), NOTIFY_GENERIC, 6)
+	BuildLocalPage()
+end
+
+local function ConvertCourseFile(path, course)
+	local json = Beatrun_EncodeCourse({ name = course.name, map = currentMap, addons = Beatrun_FindAddons(course) }, course.inner)
+
+	if not file.Write(path, util.Compress(json)) then
+		return BeatrunUI.Notify("#beatrun.coursesmenu.notification.save.failed", NOTIFY_ERROR, 5)
 	end
 
-	local body = MakeBody(LocalPanel)
+	BeatrunUI.Notify("#beatrun.coursesmenu.convert.success", NOTIFY_GENERIC, 5)
+	BuildLocalPage()
+end
 
-	MakeTitle(body, L("beatrun.coursesmenu.localpage.savedcourses"):format(currentMap))
-
-	local scroll = MakeScroll(body)
-	local path = string.format("beatrun/courses/%s/", currentMap)
-
-	local files = file.Find(path .. "*.txt", "DATA")
-	if not files or #files == 0 then
-		MakeMessage(scroll, "#beatrun.coursesmenu.localpage.nosavedcourses")
-
-		return
-	end
-
+local function AddLocalCourses(scroll, path, files, isAutosave)
 	for _, filename in ipairs(files) do
 		local raw = file.Read(path .. filename, "DATA")
 		local data = raw and (util.Decompress(raw) or raw)
-		local tbl = Beatrun_ParseCourse(data)
-		local isReadable = istable(tbl) and isstring(tbl[5])
+		local course, courseid = Beatrun_DecodeCourse(data)
+		local isReadable = course ~= nil and isstring(course.name)
+		local otherMap = isReadable and isstring(course.map) and string.lower(course.map) ~= string.lower(currentMap) and course.map or nil
 		local row = MakeRow(scroll, 64)
-		local loadBtn = MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function()
+		local canLoad = isReadable and LocalPlayer():IsSuperAdmin()
+
+		local function Load(edit)
 			databaseCourseCode = nil
 			localCourseFile = filename
 
@@ -1126,23 +1216,127 @@ function BuildLocalPage()
 			local code = string.upper(string.StripExtension(filename))
 			if string.match(code, "^%w+%-[%w%-]*%w$") then RememberCourseCode(code, raw) end
 
-			LoadCourse(filename)
+			LoadCourse(filename, edit)
 
 			if IsValid(Frame) then Frame:Close() end
-		end)
+		end
 
-		loadBtn:SetEnabled(isReadable and isSuperAdmin)
+		local function AskLoad(edit)
+			local function Ask() AskAddons(course.addons, function() Load(edit) end) end
 
-		local uploadBtn = MakeRowButton(row, "#beatrun.coursesmenu.upload", "secondary", function() OpenConfirmPopup("#beatrun.coursesmenu.upload", "#beatrun.coursesmenu.upload.confirm", function() UploadCourseFile(path .. filename) end) end)
-		uploadBtn:SetEnabled(isReadable)
+			if not otherMap then return Ask() end
 
-		MakeRowButton(row, "#beatrun.coursesmenu.delete", "danger", function() OpenConfirmPopup("#beatrun.coursesmenu.delete", "#beatrun.coursesmenu.delete.confirm", function() if file.Delete(path .. filename, "DATA") ~= false then BuildLocalPage() end end, true) end)
+			OpenConfirmPopup("#beatrun.coursesmenu.onlinepage.start", "#beatrun.coursesmenu.codepage.wrongmap.confirm", Ask)
+		end
 
-		local name = MakeLabel(row, isReadable and tbl[5] or "#beatrun.coursesmenu.localpage.broken", "BeatrunUI", isReadable and CurrentTheme().text.primary or CurrentTheme().text.muted)
+		MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function() AskLoad() end):SetEnabled(canLoad)
+		MakeRowButton(row, "#beatrun.coursesmenu.edit", "secondary", function() AskLoad(true) end):SetEnabled(canLoad)
+
+		if otherMap and not isAutosave then
+			MakeRowButton(row, "#beatrun.coursesmenu.move", "secondary", function() MoveCourseFile(path .. filename, otherMap, filename) end)
+		elseif not isAutosave then
+			local uploadBtn = MakeRowButton(row, "#beatrun.coursesmenu.upload", "secondary", function() OpenConfirmPopup("#beatrun.coursesmenu.upload", "#beatrun.coursesmenu.upload.confirm", function() UploadCourseFile(path .. filename) end) end)
+			uploadBtn:SetEnabled(isReadable)
+
+			if isReadable and course.version == 1 then
+				MakeRowButton(row, "#beatrun.coursesmenu.convert", "secondary", function() OpenConfirmPopup("#beatrun.coursesmenu.convert", "#beatrun.coursesmenu.convert.confirm", function() ConvertCourseFile(path .. filename, course) end) end)
+			end
+		end
+
+		MakeRowButton(row, "#beatrun.coursesmenu.delete", "danger", function() OpenConfirmPopup("#beatrun.coursesmenu.delete", "#beatrun.coursesmenu.delete.confirm", function() if file.Delete(path .. filename, "DATA") ~= false then (isAutosave and BuildAutosavePage or BuildLocalPage)() end end, true) end)
+
+		local name = MakeLabel(row, isReadable and course.name or "#beatrun.coursesmenu.localpage.broken", "BeatrunUI", isReadable and CurrentTheme().text.primary or CurrentTheme().text.muted)
 		name:Dock(TOP)
+		if course then AddMedal(name, courseid, course.authortime) end
 
-		local id = MakeLabel(row, string.upper(string.StripExtension(filename)), "BeatrunUISmall", CurrentTheme().text.muted)
+		local id = MakeLabel(row, isAutosave and os.date("%Y-%m-%d %H:%M", tonumber(string.match(filename, "%d+"))) or string.upper(string.StripExtension(filename)), "BeatrunUISmall", CurrentTheme().text.muted)
 		id:Dock(TOP)
+
+		if otherMap then
+			id:SetText(L("beatrun.coursesmenu.codepage.wrongmap"):format(otherMap, currentMap))
+			id:SetTextColor(CurrentTheme().buttons.danger.t)
+		end
+	end
+end
+
+local function CoursesPath() return string.format("beatrun/courses/%s/", currentMap) end
+
+function BuildLocalPage()
+	if not IsValid(LocalPanel) then return end
+
+	LocalPanel:Clear()
+
+	local body = MakeBody(LocalPanel)
+	MakeTitle(body, L("beatrun.coursesmenu.localpage.savedcourses"):format(currentMap))
+
+	local scroll = MakeScroll(body)
+	local files = file.Find(CoursesPath() .. "*.txt", "DATA") or {}
+	if #files == 0 then return MakeMessage(scroll, "#beatrun.coursesmenu.localpage.nosavedcourses") end
+
+	AddLocalCourses(scroll, CoursesPath(), files)
+end
+
+function BuildAutosavePage()
+	if not IsValid(AutosavePanel) then return end
+
+	AutosavePanel:Clear()
+
+	local body = MakeBody(AutosavePanel)
+	MakeTitle(body, "#beatrun.coursesmenu.localpage.autosaves")
+
+	local scroll = MakeScroll(body)
+	local files = file.Find(CoursesPath() .. "autosave/*.txt", "DATA", "namedesc") or {}
+	if #files == 0 then return MakeMessage(scroll, "#beatrun.coursesmenu.localpage.noautosaves") end
+
+	-- LoadCourse looks for files in the folder of the map
+	for i, filename in ipairs(files) do files[i] = "autosave/" .. filename end
+
+	AddLocalCourses(scroll, CoursesPath(), files, true)
+end
+
+-- Practice
+local function StartPractice(num)
+	net.Start("Course_Practice")
+		net.WriteUInt(num, 10)
+	net.SendToServer()
+
+	if IsValid(Frame) then Frame:Close() end
+end
+
+local function BuildPracticePage()
+	if not IsValid(PracticePanel) then return end
+
+	PracticePanel:Clear()
+
+	local body = MakeBody(PracticePanel)
+	MakeTitle(body, "#beatrun.coursesmenu.practice")
+
+	local count = table.Count(Checkpoints)
+
+	if Course_Name == "" or count < 2 or BuildMode or LocalPlayer().BuildModePlaying then
+		return MakeMessage(body, "#beatrun.coursesmenu.practice.unavailable")
+	end
+
+	MakeMessage(body, "#beatrun.coursesmenu.practice.hint"):DockMargin(0, 0, 0, S(12))
+
+	if Beatrun_GetPractice(LocalPlayer()) > 0 then
+		local row = MakeRow(body, 56)
+		MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function() StartPractice(0) end)
+		MakeLabel(row, "#beatrun.coursesmenu.practice.fullrun"):Dock(FILL)
+	end
+
+	local scroll = MakeScroll(body)
+	local times = LoadCheckpointTime() or {}
+
+	for num = 1, count - 1 do
+		local row = MakeRow(scroll, 64)
+		MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function() StartPractice(num) end)
+
+		MakeLabel(row, L("beatrun.buildmode.checkpoint"):format(num)):Dock(TOP)
+
+		if times[num + 1] then
+			MakeLabel(row, L("beatrun.coursesmenu.practice.best"):format(string.FormattedTime(times[num + 1], "%02i:%02i:%03i")), "BeatrunUISmall", CurrentTheme().text.muted):Dock(TOP)
+		end
 	end
 end
 
@@ -1208,14 +1402,17 @@ local function BuildCodeCourseCard(parent, v)
 	local mapLink = MakeLink(codeRow, "  |  " .. v.mapName, "BeatrunUI", v.workshopId and function() gui.OpenURL("https://steamcommunity.com/sharedfiles/filedetails/?id=" .. v.workshopId) end)
 	mapLink:Dock(LEFT)
 
-	local author = MakeLink(card, L("beatrun.coursesmenu.codepage.author"):format(v.uploadedBy.username or "?") .. "  |  " .. L("beatrun.coursesmenu.uploadedat"):format(v.uploadedAt), "BeatrunUISmall", v.uploadedBy.steamId and function() gui.OpenURL("https://steamcommunity.com/profiles/" .. v.uploadedBy.steamId) end)
+	local author = MakeLink(card, L("beatrun.coursesmenu.codepage.author"):format(v.uploadedBy.username or "?") .. "  |  " .. L("beatrun.coursesmenu.uploadedat"):format(v.uploadedAt) .. "  |  " .. L("beatrun.coursesmenu.version"):format(v.revision), "BeatrunUISmall", v.uploadedBy.steamId and function() gui.OpenURL("https://steamcommunity.com/profiles/" .. v.uploadedBy.steamId) end)
 	author:Dock(TOP)
 
 	local stats = MakeLabel(card, L("beatrun.coursesmenu.codepage.stats"):format(v.downloadCount, v.runsCount, v.players, v.checkpoints or "?"), "BeatrunUISmall", CurrentTheme().text.muted)
 	stats:Dock(TOP)
 	stats:DockMargin(0, S(8), 0, 0)
 
-	local record = MakeLabel(card, v.bestTime and L("beatrun.coursesmenu.codepage.record"):format(string.FormattedTime(v.bestTime, "%02i:%02i:%02i")) or L("beatrun.coursesmenu.codepage.norecord"), "BeatrunUI")
+	local recordText = v.bestTime and L("beatrun.coursesmenu.codepage.record"):format(string.FormattedTime(v.bestTime, "%02i:%02i:%03i")) or L("beatrun.coursesmenu.codepage.norecord")
+	if v.authorTime then recordText = recordText .. "  |  " .. L("beatrun.coursesmenu.codepage.authortime"):format(string.FormattedTime(v.authorTime, "%02i:%02i:%03i")) end
+
+	local record = MakeLabel(card, recordText, "BeatrunUI")
 	record:Dock(TOP)
 	record:DockMargin(0, S(4), 0, 0)
 
@@ -1391,6 +1588,7 @@ local function BuildOnlineEntry(v)
 
 	local name = MakeLabel(row, v.name, "BeatrunUILarge")
 	name:Dock(TOP)
+	AddMedal(name, v.crc, v.authorTime)
 
 	local codeRow = vgui.Create("DPanel", row)
 	codeRow:SetTall(draw.GetFontHeight("BeatrunUI"))
@@ -1402,7 +1600,7 @@ local function BuildOnlineEntry(v)
 	local mapLink = MakeLink(codeRow, "  |  " .. v.mapName, "BeatrunUI", v.workshopId and function() gui.OpenURL("https://steamcommunity.com/sharedfiles/filedetails/?id=" .. v.workshopId) end)
 	mapLink:Dock(LEFT)
 
-	local info = MakeLabel(row, L("beatrun.coursesmenu.uploadedat"):format(v.uploadedAt) .. "  |  " .. L("beatrun.coursesmenu.downloads"):format(v.downloadCount), "BeatrunUISmall", CurrentTheme().text.muted)
+	local info = MakeLabel(row, L("beatrun.coursesmenu.uploadedat"):format(v.uploadedAt) .. "  |  " .. L("beatrun.coursesmenu.version"):format(v.revision) .. "  |  " .. L("beatrun.coursesmenu.downloads"):format(v.downloadCount), "BeatrunUISmall", CurrentTheme().text.muted)
 	info:Dock(BOTTOM)
 end
 
@@ -1453,19 +1651,20 @@ local function BuildProfileCourses(scroll, myCourses)
 		local isOtherMap = v.mapName ~= currentMap
 		local row = MakeRow(scroll, 64)
 
-		MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function()
-			if isOtherMap then
-				OpenConfirmPopup("#beatrun.coursesmenu.onlinepage.start", "#beatrun.coursesmenu.codepage.wrongmap.confirm", function() StartOnlineCourse(v) end)
-				return
-			end
+		local function Start(edit)
+			if not isOtherMap then return StartOnlineCourse(v, edit) end
 
-			StartOnlineCourse(v)
-		end)
+			OpenConfirmPopup("#beatrun.coursesmenu.onlinepage.start", "#beatrun.coursesmenu.codepage.wrongmap.confirm", function() StartOnlineCourse(v, edit) end)
+		end
+
+		MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function() Start() end)
+		MakeRowButton(row, "#beatrun.coursesmenu.edit", "secondary", function() Start(true) end):SetEnabled(LocalPlayer():IsSuperAdmin())
 
 		local name = MakeLabel(row, v.name, "BeatrunUI")
 		name:Dock(TOP)
+		AddMedal(name, v.crc, v.authorTime)
 
-		local info = MakeLabel(row, v.code .. "  |  " .. v.mapName .. "  |  " .. L("beatrun.coursesmenu.downloads"):format(v.downloadCount), "BeatrunUISmall", CurrentTheme().text.muted)
+		local info = MakeLabel(row, v.code .. "  |  " .. v.mapName .. "  |  " .. L("beatrun.coursesmenu.version"):format(v.revision) .. "  |  " .. L("beatrun.coursesmenu.downloads"):format(v.downloadCount), "BeatrunUISmall", CurrentTheme().text.muted)
 		info:Dock(TOP)
 	end
 end
@@ -1525,9 +1724,9 @@ local function PollLink()
 					})
 				end
 
-				notification.AddLegacy("#beatrun.coursesmenu.signin.done", NOTIFY_GENERIC, 4)
+				BeatrunUI.Notify("#beatrun.coursesmenu.signin.done", NOTIFY_GENERIC, 4)
 			else
-				notification.AddLegacy("#beatrun.coursesmenu.signin.expired", NOTIFY_ERROR, 4)
+				BeatrunUI.Notify("#beatrun.coursesmenu.signin.expired", NOTIFY_ERROR, 4)
 				LogApiError("/api/link/poll", code, body, res)
 			end
 
@@ -1552,7 +1751,7 @@ local function StartLink()
 			local data = res and res.data
 
 			if code ~= 200 or not istable(data) or not isstring(data.poll) or not isstring(data.code) or not string.match(data.code, "^%w%w%w%w%-%w%w%w%w$") then
-				notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+				BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 				LogApiError("/api/link/start", code, body, res)
 
 				return
@@ -1573,7 +1772,7 @@ local function StartLink()
 			RefreshProfile()
 		end,
 		failed = function(err)
-			notification.AddLegacy("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
+			BeatrunUI.Notify("#beatrun.coursesmenu.notification.fetch.failed", NOTIFY_ERROR, 4)
 			print("> /api/link/start\nError: ", err)
 		end
 	})
@@ -1608,7 +1807,7 @@ hook.Add("InitPostEntity", "Beatrun_LegacyKeyReminder", function()
 			local res = code == 200 and util.JSONToTable(body or "")
 			if not res or not res.legacy then return end
 
-			notification.AddLegacy("#beatrun.coursesmenu.signin.legacy.short", NOTIFY_HINT, 10)
+			BeatrunUI.Notify("#beatrun.coursesmenu.signin.legacy.short", NOTIFY_HINT, 10)
 			print("[BR] " .. L("beatrun.coursesmenu.signin.legacy"))
 		end, nil, {
 			key = token
@@ -1848,90 +2047,17 @@ function BuildProfilePage()
 	end, headers)
 end
 
--- Settings
-local OpenCoursesMenu
-
-local function MakeSettingLabel(parent, text)
-	local label = MakeLabel(parent, text, "BeatrunUISmall", CurrentTheme().text.muted)
-	label:Dock(TOP)
-	label:DockMargin(0, 0, 0, S(6))
-
-	return label
-end
-
-local function MakeSettingCheck(parent, text, description, convar)
-	local check = vgui.Create("DCheckBoxLabel", parent)
-	check:SetText(text)
-	check:SetFont("BeatrunUI")
-	check:SetTextColor(CurrentTheme().text.primary)
-	check:SetConVar(convar)
-	check:Dock(TOP)
-	check.Button:SetSize(S(20), S(20))
-
-	StyleCheckBox(check.Button)
-
-	local hint = MakeLabel(parent, description, "AEUIDefault", CurrentTheme().text.muted)
-	hint:Dock(TOP)
-	hint:DockMargin(S(28), S(2), 0, S(14))
-	hint:SetWrap(true)
-	hint:SetAutoStretchVertical(true)
-
-	return check
-end
+cvars.AddChangeCallback("Beatrun_Domain", function()
+	onlineState.status = "idle"
+	onlineState.items = nil
+end, "BeatrunOnlineCourses")
 
 function BuildSettingsPage()
 	if not IsValid(SettingsPanel) then return end
 
 	SettingsPanel:Clear()
 
-	local scroll = MakeScroll(SettingsPanel)
-	local body = scroll:GetCanvas()
-	body:DockPadding(S(20), S(20), math.max(S(20), SettingsPanel:GetParent():GetWide() - S(580)), S(20))
-
-	-- Appearance
-	MakeTitle(body, "#beatrun.coursesmenu.settings")
-
-	local allSettings = MakeButton(body, "#beatrun.settings.open", "secondary", "BeatrunUI")
-	allSettings:Dock(TOP)
-	allSettings:DockMargin(0, 0, 0, S(20))
-	allSettings.DoClick = function()
-		if IsValid(Frame) then Frame:Close() end
-
-		OpenSettingsMenu()
-	end
-
-	-- Courses
-	MakeTitle(body, "#beatrun.toolsmenu.courses.name"):DockMargin(0, S(10), 0, S(10))
-
-	MakeSettingCheck(body, "#beatrun.toolsmenu.courses.raceyourghost", "#beatrun.toolsmenu.courses.raceyourghostdesc", "Beatrun_CourseGhost")
-	MakeSettingCheck(body, "#beatrun.toolsmenu.courses.faststart", "#beatrun.toolsmenu.courses.faststartdesc", "Beatrun_FastStart")
-	MakeSettingCheck(body, "#beatrun.toolsmenu.courses.checkpointsave", "#beatrun.toolsmenu.courses.checkpointsavedesc", "Beatrun_CPSave")
-	MakeSettingCheck(body, "#beatrun.coursesmenu.settings.submitrecords", "#beatrun.coursesmenu.settings.submitrecordsdesc", "Beatrun_SubmitRecords")
-
-	-- Database
-	MakeTitle(body, "#beatrun.coursesmenu.settings.database"):DockMargin(0, S(10), 0, S(10))
-
-	MakeSettingLabel(body, "#beatrun.coursesmenu.settings.domain")
-
-	local domainEntry = MakeTextEntry(body, databaseDomain:GetString())
-	domainEntry:Dock(TOP)
-
-	local function saveDomain(value)
-		local val = string.Trim(value or "")
-		if val == "" then val = databaseDomain:GetDefault() end
-
-		val = string.gsub(val, "^https://", "")
-		val = string.gsub(val, "/+$", "")
-
-		databaseDomain:SetString(val)
-		domainEntry:SetText(val)
-
-		onlineState.status = "idle"
-		onlineState.items = nil
-	end
-
-	domainEntry.OnLoseFocus = function(self) saveDomain(self:GetValue()) end
-	domainEntry.OnEnter = function(self, value) saveDomain(value) end
+	UI.BuildSettings(SettingsPanel)
 end
 
 local function BuildOnlineChrome(panel)
@@ -2012,7 +2138,71 @@ local function BuildOnlineChrome(panel)
 	List:DockMargin(S(20), S(16), S(10), 0)
 end
 
-function OpenCoursesMenu(startPage)
+-- Returns the function that shows the selected list again
+local function BuildCoursesChrome(panel)
+	local sidebar = UI.MakeSidebar(panel)
+	local lists, current = {}, nil
+
+	local content = vgui.Create("DPanel", panel)
+	content:Dock(FILL)
+	content.Paint = nil
+
+	local function Select(key)
+		current = key
+
+		for other, list in pairs(lists) do list.panel:SetVisible(other == key) end
+
+		lists[key].builder()
+	end
+
+	local function AddList(key, label, builder)
+		local listPanel = vgui.Create("DPanel", content)
+		listPanel:Dock(FILL)
+		listPanel:SetPaintBackground(false)
+		listPanel:SetVisible(false)
+
+		lists[key] = { panel = listPanel, builder = builder }
+
+		sidebar:AddButton(label, function() Select(key) end, function() return current == key end)
+
+		return listPanel
+	end
+
+	sidebar:AddGroup("#beatrun.toolsmenu.courses.name")
+
+	LocalPanel = AddList("local", "#beatrun.coursesmenu.localpage", BuildLocalPage)
+	AutosavePanel = AddList("autosaves", "#beatrun.coursesmenu.localpage.autosaves", BuildAutosavePage)
+	BrowsePanel = AddList("online", "#beatrun.coursesmenu.onlinepage", BuildOnlinePage)
+	CodePanel = AddList("code", "#beatrun.coursesmenu.codepage", BuildCodePage)
+
+	BuildOnlineChrome(BrowsePanel)
+
+	local isSuperAdmin = LocalPlayer():IsSuperAdmin()
+
+	sidebar:AddGroup("#beatrun.coursesmenu.now")
+
+	PracticePanel = AddList("practice", "#beatrun.coursesmenu.practice", BuildPracticePage)
+
+	sidebar:AddButton("#beatrun.coursesmenu.localpage.buildmode", function()
+		LocalPlayer():ConCommand("beatrun_buildmode")
+		if IsValid(Frame) then Frame:Close() end
+	end):SetEnabled(isSuperAdmin or LocalPlayer():GetNW2Bool("BRCanBuild"))
+
+	sidebar:AddButton("#beatrun.coursesmenu.localpage.savecourse", function() OpenCourseSaveMenu() end)
+
+	sidebar:AddButton("#beatrun.coursesmenu.localpage.freeplay", function()
+		if CourseGhost:GetBool() then StopGhostRecording(false, false) end
+		net.Start("Course_Stop")
+		net.SendToServer()
+	end):SetEnabled(isSuperAdmin)
+
+	-- An empty list is useless, so new players start with the database
+	current = #file.Find(CoursesPath() .. "*.txt", "DATA") > 0 and "local" or "online"
+
+	return function() Select(current) end
+end
+
+local function OpenMenu(startPage)
 	if IsValid(Frame) then Frame:Remove() end
 
 	local headerH = S(36)
@@ -2036,7 +2226,7 @@ function OpenCoursesMenu(startPage)
 			surface.DrawOutlinedRect(0, 0, w, h, 1)
 		end
 
-		draw.SimpleText("★ BEATRUN / " .. string.upper(L("beatrun.coursesmenu.title")), "BeatrunUI", S(14), headerH / 2, theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText("★ BEATRUN", "BeatrunUI", S(14), headerH / 2, theme.text.primary, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
 		local ply = LocalPlayer()
 
@@ -2074,7 +2264,7 @@ function OpenCoursesMenu(startPage)
 	local activePage
 
 	local function SelectPage(key)
-		local page = pages[key] or pages["local"]
+		local page = pages[key] or pages.courses
 		activePage = page
 		for _, p in pairs(pages) do
 			p.panel:SetVisible(p == page)
@@ -2119,19 +2309,22 @@ function OpenCoursesMenu(startPage)
 		return panel
 	end
 
-	LocalPanel = AddPage("local", "#beatrun.coursesmenu.localpage", BuildLocalPage)
-	CodePanel = AddPage("code", "#beatrun.coursesmenu.codepage", BuildCodePage)
-	BrowsePanel = AddPage("online", "#beatrun.coursesmenu.onlinepage", BuildOnlinePage)
+	local coursesPanel = AddPage("courses", "#beatrun.toolsmenu.courses.name")
+	pages.courses.builder = BuildCoursesChrome(coursesPanel)
+
+	local gamemodesPanel = AddPage("gamemodes", "#beatrun.toolsmenu.gamemodes.name")
+	pages.gamemodes.builder = function() UI.BuildGamemodes(gamemodesPanel, function() if IsValid(Frame) then Frame:Close() end end) end
+
 	ProfilePanel = AddPage("profile", "#beatrun.coursesmenu.profilepage", BuildProfilePage)
 	SettingsPanel = AddPage("settings", "#beatrun.coursesmenu.settings", BuildSettingsPage)
-	BuildOnlineChrome(BrowsePanel)
-	timer.Simple(0, function() if IsValid(Frame) then SelectPage(startPage or "local") end end)
+	timer.Simple(0, function() if IsValid(Frame) then SelectPage(startPage or "courses") end end)
 end
 
 BeatrunUI.OpenCourseSave = OpenCourseSaveMenu
+BeatrunUI.OpenMenu = OpenMenu
 
 function OpenDBMenu()
-	OpenCoursesMenu()
+	OpenMenu()
 end
 
 concommand.Add("beatrun_coursesmenu", OpenDBMenu)
