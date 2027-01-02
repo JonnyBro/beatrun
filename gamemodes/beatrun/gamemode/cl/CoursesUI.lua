@@ -21,12 +21,15 @@ local previewBusy = false
 local previewToken = nil
 local PREVIEW_TIMEOUT = 10
 
+-- Local courses don't know the Workshop id, their request must not block the one from the database
+local function PreviewKey(course) return course.mapName .. (course.workshopId or "") end
+
 local function ProcessPreviewQueue()
 	if previewBusy then return end
 
 	if not IsCoursesMenuOpen() then
 		for _, course in ipairs(previewQueue) do
-			previewRequested[course.mapName] = nil
+			previewRequested[PreviewKey(course)] = nil
 		end
 
 		table.Empty(previewQueue)
@@ -67,9 +70,9 @@ end
 
 function Courses.CacheMapPreview(course)
 	local mapName = course.mapName
-	if not mapName or Beatrun_MapImageCache[mapName] or previewRequested[mapName] then return end
+	if not mapName or Beatrun_MapImageCache[mapName] or previewRequested[PreviewKey(course)] then return end
 
-	previewRequested[mapName] = true
+	previewRequested[PreviewKey(course)] = true
 
 	if not course.workshopId then
 		if file.Size("maps/thumb/" .. mapName .. ".png", "GAME") > 0 then Beatrun_MapImageCache[mapName] = Material("maps/thumb/" .. mapName .. ".png", "smooth") end
@@ -90,7 +93,7 @@ function Courses.CreatePopup(title, w, h)
 	return PopupFrame
 end
 
-function Courses.MakePopupButtons(frame, buttons)
+function Courses.MakeButtonRow(frame, buttons)
 	local row = vgui.Create("DPanel", frame)
 	row:SetTall(S(34))
 	row:Dock(BOTTOM)
@@ -111,6 +114,7 @@ function Courses.MakePopupButtons(frame, buttons)
 	for _, data in ipairs(buttons) do
 		local btn = MakeButton(row, data.text, data.style)
 		btn.DoClick = data.onClick
+		if data.enabled == false then btn:SetEnabled(false) end
 	end
 
 	return row
@@ -131,7 +135,7 @@ end
 
 function Courses.OpenConfirmPopup(title, message, onConfirm, danger, height)
 	local frame = Courses.CreatePopup(title, 520, height or 200)
-	Courses.MakePopupButtons(frame, {
+	Courses.MakeButtonRow(frame, {
 		{
 			text = "#beatrun.misc.ok",
 			style = danger and "danger" or "primary",
@@ -193,10 +197,13 @@ end
 -- From pixelarticons, (c) 2019 Gerrit Halfmann, MIT license
 local medalicon = Material("vgui/medal.png")
 
-function Courses.AddMedal(name, id, authortime)
-	if not isstring(id) or not string.match(id, "^%d+$") then return end
+-- The id can come from the site, and it's used as a file name
+function Courses.LocalTime(id)
+	if isstring(id) and string.match(id, "^%d+$") then return Beatrun_LocalTime(id) end
+end
 
-	local medal = BeatrunMedals[Beatrun_GetMedal(Beatrun_LocalTime(id), tonumber(authortime))]
+function Courses.AddMedal(name, id, authortime)
+	local medal = BeatrunMedals[Beatrun_GetMedal(Courses.LocalTime(id), tonumber(authortime))]
 	if not medal then return end
 
 	local icon = vgui.Create("DPanel", name)
@@ -246,7 +253,7 @@ function Courses.MakeLink(parent, text, font, onClick, color)
 end
 
 function Courses.MakeMessage(parent, text, color)
-	local label = MakeLabel(parent, text, "AEUIDefault", color or CurrentTheme().text.muted)
+	local label = MakeLabel(parent, text, "BeatrunUISmall", color or CurrentTheme().text.muted)
 	label:Dock(TOP)
 	label:SetWrap(true)
 	label:SetAutoStretchVertical(true)
@@ -263,7 +270,13 @@ function Courses.DrawCoursePreview(course, x, y, w, h)
 	if mapMaterial and not mapMaterial:IsError() then
 		surface.SetMaterial(mapMaterial)
 		surface.SetDrawColor(255, 255, 255)
-		surface.DrawTexturedRect(x, y, w, h)
+
+		-- Cropped, the pictures have different sizes
+		local mw, mh = mapMaterial:Width(), mapMaterial:Height()
+		local scale = math.max(w / mw, h / mh)
+		local u, v = (1 - w / (mw * scale)) / 2, (1 - h / (mh * scale)) / 2
+
+		surface.DrawTexturedRectUV(x, y, w, h, u, v, 1 - u, 1 - v)
 	else
 		surface.SetDrawColor(theme.panels.secondary)
 		surface.DrawRect(x, y, w, h)
@@ -274,19 +287,11 @@ function Courses.DrawCoursePreview(course, x, y, w, h)
 	surface.DrawOutlinedRect(x, y, w, h, 1)
 end
 
-function Courses.CopyCodeLink(parent, code, font)
-	return Courses.MakeLink(parent, code, font or "BeatrunUI", function(self)
-		SetClipboardText(code)
+function Courses.CopyCode(link, code)
+	SetClipboardText(code)
+	link:SetText("#beatrun.coursesmenu.copied")
 
-		self:SetText("#beatrun.coursesmenu.copied")
-		self:SizeToContents()
-
-		timer.Simple(2, function()
-			if not IsValid(self) then return end
-			self:SetText(code)
-			self:SizeToContents()
-		end)
-	end, CurrentTheme().text.primary)
+	timer.Simple(2, function() if IsValid(link) then link:SetText(code) end end)
 end
 
 function Courses.AskAddons(ids, onStart)
@@ -295,7 +300,7 @@ function Courses.AskAddons(ids, onStart)
 
 	local frame = Courses.CreatePopup("#beatrun.coursesmenu.addons.title", 620, 460)
 
-	Courses.MakePopupButtons(frame, {
+	Courses.MakeButtonRow(frame, {
 		{
 			text = "#beatrun.coursesmenu.addons.start",
 			style = "danger",

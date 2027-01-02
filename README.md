@@ -68,7 +68,7 @@ Beatrun is an **infamous parkour gamemode for Garry's Mod**, now fully open-sour
 ### Courses Database
 
 - **[courses.jbro.top](https://courses.jbro.top)** - website with every uploaded course, previews, leaderboards and player profiles (**[source code](https://github.com/JonnyBro/beatrun-courses-server)**).
-- Press F4 in game to browse courses, load them by code or upload yours.
+- Press F4 in game to browse courses, find them by name or code, and upload yours.
 - Sign in through Steam in F4 -> Profile to upload courses and get on the leaderboards. Your times are then sent automatically when you finish a course, you can turn that off in F4 -> Settings -> Courses database.
 - You can update your course without changing its code, from the game or from the website. Its leaderboard stays only if the course itself is the same, for example with a new name.
 - **Medals** for beating the author's time or getting close to it. The site takes the author's record, for your own local courses save the course again after your best run.

@@ -199,7 +199,7 @@ local function ShowCourseSaveMenu(data, warnings)
 			onChoice(replace)
 		end
 
-		Courses.MakePopupButtons(ask, {
+		Courses.MakeButtonRow(ask, {
 			{ text = "#beatrun.coursesmenu.save.exists.replace", style = "danger", onClick = function() Choose(true) end },
 			{ text = "#beatrun.coursesmenu.save.exists.keep", style = "secondary", onClick = function() Choose(false) end },
 			{ text = "#beatrun.misc.cancel", style = "secondary", onClick = function() ask:Remove() end }
@@ -235,7 +235,7 @@ local function ShowCourseSaveMenu(data, warnings)
 
 	entry.OnEnter = Save
 
-	local buttons = Courses.MakePopupButtons(frame, {
+	local buttons = Courses.MakeButtonRow(frame, {
 		{ text = "#beatrun.coursesmenu.save", style = "primary", onClick = Save },
 		{ text = "#beatrun.misc.cancel", style = "secondary", onClick = Courses.ClosePopup }
 	})

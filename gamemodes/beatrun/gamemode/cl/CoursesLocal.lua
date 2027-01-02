@@ -32,100 +32,149 @@ local function ConvertCourseFile(path, course)
 	Courses.BuildLocalPage()
 end
 
-local function AddLocalCourses(scroll, path, files, isAutosave)
-	for _, filename in ipairs(files) do
-		local raw = file.Read(path .. filename, "DATA")
-		local data = raw and (util.Decompress(raw) or raw)
-		local course, courseid = Beatrun_DecodeCourse(data)
-		local isReadable = course ~= nil and isstring(course.name)
-		local otherMap = isReadable and isstring(course.map) and string.lower(course.map) ~= string.lower(currentMap) and course.map or nil
-		local row = Courses.MakeRow(scroll, 64)
-		local canLoad = isReadable and LocalPlayer():IsSuperAdmin()
-
-		local function Load(edit)
-			Courses.databaseCourseCode = nil
-			Courses.localCourseFile = filename
-
-			-- Files saved from the database are named after the course code
-			local code = string.upper(string.StripExtension(filename))
-			if string.match(code, "^%w+%-[%w%-]*%w$") then Courses.RememberCourseCode(code, raw) end
-
-			LoadCourse(filename, edit)
-
-			if IsValid(Courses.Frame) then Courses.Frame:Close() end
-		end
-
-		local function AskLoad(edit)
-			local function Ask() Courses.AskAddons(course.addons, function() Load(edit) end) end
-
-			if not otherMap then return Ask() end
-
-			Courses.OpenConfirmPopup("#beatrun.coursesmenu.onlinepage.start", "#beatrun.coursesmenu.codepage.wrongmap.confirm", Ask)
-		end
-
-		Courses.MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function() AskLoad() end):SetEnabled(canLoad)
-		Courses.MakeRowButton(row, "#beatrun.coursesmenu.edit", "secondary", function() AskLoad(true) end):SetEnabled(canLoad)
-
-		if otherMap and not isAutosave then
-			Courses.MakeRowButton(row, "#beatrun.coursesmenu.move", "secondary", function() MoveCourseFile(path .. filename, otherMap, filename) end)
-		elseif not isAutosave then
-			local uploadBtn = Courses.MakeRowButton(row, "#beatrun.coursesmenu.upload", "secondary", function() Courses.OpenConfirmPopup("#beatrun.coursesmenu.upload", "#beatrun.coursesmenu.upload.confirm", function() Courses.UploadCourseFile(path .. filename) end) end)
-			uploadBtn:SetEnabled(isReadable)
-
-			if isReadable and course.version == 1 then
-				Courses.MakeRowButton(row, "#beatrun.coursesmenu.convert", "secondary", function() Courses.OpenConfirmPopup("#beatrun.coursesmenu.convert", "#beatrun.coursesmenu.convert.confirm", function() ConvertCourseFile(path .. filename, course) end) end)
-			end
-		end
-
-		Courses.MakeRowButton(row, "#beatrun.coursesmenu.delete", "danger", function() Courses.OpenConfirmPopup("#beatrun.coursesmenu.delete", "#beatrun.coursesmenu.delete.confirm", function() if file.Delete(path .. filename, "DATA") ~= false then (isAutosave and Courses.BuildAutosavePage or Courses.BuildLocalPage)() end end, true) end)
-
-		local name = MakeLabel(row, isReadable and course.name or "#beatrun.coursesmenu.localpage.broken", "BeatrunUI", isReadable and CurrentTheme().text.primary or CurrentTheme().text.muted)
-		name:Dock(TOP)
-		if course then Courses.AddMedal(name, courseid, course.authortime) end
-
-		local id = MakeLabel(row, isAutosave and os.date("%Y-%m-%d %H:%M", tonumber(string.match(filename, "%d+"))) or string.upper(string.StripExtension(filename)), "BeatrunUISmall", CurrentTheme().text.muted)
-		id:Dock(TOP)
-
-		if otherMap then
-			id:SetText(L("beatrun.coursesmenu.codepage.wrongmap"):format(otherMap, currentMap))
-			id:SetTextColor(CurrentTheme().buttons.danger.t)
-		end
-	end
-end
-
 function Courses.CoursesPath() return string.format("beatrun/courses/%s/", currentMap) end
 
+local function ReadCourseFile(filename)
+	local raw = file.Read(Courses.CoursesPath() .. filename, "DATA")
+	local course, id = Beatrun_DecodeCourse(raw and (util.Decompress(raw) or raw))
+	if not course or not isstring(course.name) then return end
+
+	local otherMap = isstring(course.map) and string.lower(course.map) ~= string.lower(currentMap) and course.map or nil
+
+	return course, id, raw, otherMap
+end
+
+-- filename is relative to the folder of the map, autosaves are in autosave/
+function Courses.StartLocalCourse(filename, edit)
+	local course, id, raw, otherMap = ReadCourseFile(filename)
+	if not course then return BeatrunUI.Notify("#beatrun.coursesmenu.localpage.broken", NOTIFY_ERROR, 5) end
+
+	local function Load()
+		Courses.databaseCourseCode = nil
+		Courses.localCourseFile = filename
+
+		-- Files saved from the database are named after the course code
+		local code = string.upper(string.StripExtension(filename))
+		if string.match(code, "^%w+%-[%w%-]*%w$") then Courses.RememberCourseCode(code, raw) end
+
+		if not edit then Courses.SetLastCourse({ file = filename, name = course.name, crc = id, authorTime = course.authortime }) end
+
+		LoadCourse(filename, edit)
+
+		if IsValid(Courses.Frame) then Courses.Frame:Close() end
+	end
+
+	local function Ask() Courses.AskAddons(course.addons, Load) end
+
+	if not otherMap then return Ask() end
+
+	Courses.OpenConfirmPopup("#beatrun.coursesmenu.onlinepage.start", "#beatrun.coursesmenu.codepage.wrongmap.confirm", Ask)
+end
+
+local function Count(list) return istable(list) and #list or 0 end
+
+local function MakeLocalItem(filename, isAutosave)
+	local course, id, _, otherMap = ReadCourseFile(filename)
+	local path = Courses.CoursesPath() .. filename
+	local isAdmin = LocalPlayer():IsSuperAdmin()
+	local saved = os.date("%Y-%m-%d %H:%M:%S", file.Time(path, "DATA"))
+	local name = not course and filename or isAutosave and saved or course.name
+	local time = course and Courses.LocalTime(id)
+
+	local function Delete()
+		Courses.OpenConfirmPopup("#beatrun.coursesmenu.delete", "#beatrun.coursesmenu.delete.confirm", function()
+			if file.Delete(path, "DATA") ~= false then (isAutosave and Courses.BuildAutosavePage or Courses.BuildLocalPage)() end
+		end, true)
+	end
+
+	local function Upload()
+		Courses.OpenConfirmPopup("#beatrun.coursesmenu.upload", "#beatrun.coursesmenu.upload.confirm", function() Courses.UploadCourseFile(path) end)
+	end
+
+	local function More()
+		local options = {}
+
+		if otherMap then
+			table.insert(options, { "#beatrun.coursesmenu.move", function() MoveCourseFile(path, otherMap, filename) end })
+		elseif course and course.version == 1 then
+			table.insert(options, { "#beatrun.coursesmenu.convert", function() Courses.OpenConfirmPopup("#beatrun.coursesmenu.convert", "#beatrun.coursesmenu.convert.confirm", function() ConvertCourseFile(path, course) end) end })
+		end
+
+		table.insert(options, { "#beatrun.coursesmenu.delete", Delete })
+
+		Courses.OpenMoreMenu(options)
+	end
+
+	return {
+		id = filename,
+		name = name,
+		note = not course and L("beatrun.coursesmenu.localpage.unreadable") or otherMap or time and Courses.FormatTime(time) or nil,
+		medalid = course and id,
+		authortime = course and course.authortime,
+		broken = not course,
+		build = function(details)
+			local rows = {}
+			local buttons = { { text = "#beatrun.coursesmenu.edit", style = "secondary", enabled = course ~= nil and isAdmin, onClick = function() Courses.StartLocalCourse(filename, true) end } }
+
+			if course then
+				Courses.AddLocalTime(rows, id, course.authortime)
+
+				if tonumber(course.authortime) then table.insert(rows, { "authortime", Courses.FormatTime(tonumber(course.authortime)) }) end
+
+				table.insert(rows, { "checkpoints", tostring(Count(course.cps)) })
+				table.insert(rows, { "objects", tostring(Count(course.props) + Count(course.entities) + Count(course.spawnables)) })
+
+				local speed = tonumber(course.speed) or 0
+				if speed > 0 then table.insert(rows, { "speed", tostring(speed) }) end
+			end
+
+			table.insert(rows, { "saved", saved })
+			table.insert(rows, { "file", string.GetFileFromFilename(filename) })
+
+			if isAutosave then
+				table.insert(buttons, { text = "#beatrun.coursesmenu.delete", style = "danger", onClick = Delete })
+			else
+				table.insert(buttons, { text = "#beatrun.coursesmenu.upload", style = "secondary", enabled = course ~= nil and not otherMap, onClick = Upload })
+				table.insert(buttons, { text = "#beatrun.coursesmenu.more", style = "secondary", onClick = More })
+			end
+
+			Courses.ShowDetails(details, {
+				course = { mapName = otherMap or currentMap },
+				name = name,
+				id = course and id,
+				authortime = course and course.authortime,
+				warning = not course and "#beatrun.coursesmenu.localpage.broken" or otherMap and L("beatrun.coursesmenu.codepage.wrongmap"):format(otherMap, currentMap) or nil,
+				start = { enabled = course ~= nil and isAdmin, onClick = function() Courses.StartLocalCourse(filename) end },
+				buttons = buttons,
+				rows = rows
+			})
+		end
+	}
+end
+
+local function BuildFilesPage(panel, state, files, isAutosave, empty)
+	if not IsValid(panel) then return end
+
+	panel:Clear()
+
+	local browser = Courses.MakeBrowser(panel, state)
+	if #files == 0 then return browser:SetMessage(empty) end
+
+	local items = {}
+
+	for _, filename in ipairs(files) do table.insert(items, MakeLocalItem((isAutosave and "autosave/" or "") .. filename, isAutosave)) end
+
+	browser:SetItems(items)
+end
+
+local localState, autosaveState = {}, {}
+
 function Courses.BuildLocalPage()
-	if not IsValid(Courses.LocalPanel) then return end
-
-	Courses.LocalPanel:Clear()
-
-	local body = Courses.MakeBody(Courses.LocalPanel)
-	MakeTitle(body, L("beatrun.coursesmenu.localpage.savedcourses"):format(currentMap))
-
-	local scroll = MakeScroll(body)
-	local files = file.Find(Courses.CoursesPath() .. "*.txt", "DATA") or {}
-	if #files == 0 then return Courses.MakeMessage(scroll, "#beatrun.coursesmenu.localpage.nosavedcourses") end
-
-	AddLocalCourses(scroll, Courses.CoursesPath(), files)
+	BuildFilesPage(Courses.LocalPanel, localState, file.Find(Courses.CoursesPath() .. "*.txt", "DATA") or {}, false, "#beatrun.coursesmenu.localpage.nosavedcourses")
 end
 
 function Courses.BuildAutosavePage()
-	if not IsValid(Courses.AutosavePanel) then return end
-
-	Courses.AutosavePanel:Clear()
-
-	local body = Courses.MakeBody(Courses.AutosavePanel)
-	MakeTitle(body, "#beatrun.coursesmenu.localpage.autosaves")
-
-	local scroll = MakeScroll(body)
-	local files = file.Find(Courses.CoursesPath() .. "autosave/*.txt", "DATA", "namedesc") or {}
-	if #files == 0 then return Courses.MakeMessage(scroll, "#beatrun.coursesmenu.localpage.noautosaves") end
-
-	-- LoadCourse looks for files in the folder of the map
-	for i, filename in ipairs(files) do files[i] = "autosave/" .. filename end
-
-	AddLocalCourses(scroll, Courses.CoursesPath(), files, true)
+	BuildFilesPage(Courses.AutosavePanel, autosaveState, file.Find(Courses.CoursesPath() .. "autosave/*.txt", "DATA", "namedesc") or {}, true, "#beatrun.coursesmenu.localpage.noautosaves")
 end
 
 -- Practice
@@ -169,7 +218,7 @@ function Courses.BuildPracticePage()
 		MakeLabel(row, L("beatrun.buildmode.checkpoint"):format(num)):Dock(TOP)
 
 		if times[num + 1] then
-			MakeLabel(row, L("beatrun.coursesmenu.practice.best"):format(string.FormattedTime(times[num + 1], "%02i:%02i:%03i")), "BeatrunUISmall", CurrentTheme().text.muted):Dock(TOP)
+			MakeLabel(row, L("beatrun.coursesmenu.practice.best"):format(Courses.FormatTime(times[num + 1])), "BeatrunUISmall", CurrentTheme().text.muted):Dock(TOP)
 		end
 	end
 end

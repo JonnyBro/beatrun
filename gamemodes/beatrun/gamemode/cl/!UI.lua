@@ -90,6 +90,7 @@ local uiTheme = CreateClientConVar("Beatrun_MenuTheme", "beatrun", true, false, 
 
 	radius   corner radius of panels and buttons (scaled)
 	outline  1px border around panels, like the HUD and AEUI
+	window   background of windows, the same as bg without it
 	edge     solid block on the left of important panels, like the HUD corner
 	buttons  t = text, n / h / d = background normal / hovered / pressed,
 	         o = border, ht = text when hovered. Fully transparent backgrounds aren't drawn
@@ -103,6 +104,7 @@ local THEME = {
 		blur = true,
 		accent = ACCENT,
 		bg = Color(20, 20, 20, 165),
+		window = Color(20, 20, 20, 245), -- The game blends in linear space, less looks almost transparent
 		header = Color(0, 0, 0, 80),
 		primary = Color(255, 255, 255, 60),
 		secondary = Color(255, 255, 255, 30),
@@ -112,7 +114,7 @@ local THEME = {
 		cursor = color_white,
 		text = {
 			primary = color_white,
-			muted = Color(190, 190, 190),
+			muted = Color(205, 205, 205),
 			dark = Color(130, 130, 130),
 		},
 		buttons = {
@@ -362,7 +364,7 @@ local function PaintWindowBackground(panel, w, h)
 
 	if theme.blur then DrawPanelBlur(panel) end
 
-	draw.RoundedBox(S(theme.radius), 0, 0, w, h, theme.bg)
+	draw.RoundedBox(S(theme.radius), 0, 0, w, h, theme.window or theme.bg)
 end
 
 local function PaintPanel(w, h, color, withEdge)

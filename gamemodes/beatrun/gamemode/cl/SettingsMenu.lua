@@ -231,7 +231,7 @@ local function SetValue(item, value)
 end
 
 local function Description(body, text)
-	local hint = UI.MakeLabel(body, text, "AEUIDefault", CurrentTheme().text.muted)
+	local hint = UI.MakeLabel(body, text, "BeatrunUISmall", CurrentTheme().text.muted)
 	hint:Dock(TOP)
 	hint:DockMargin(0, S(2), 0, S(14))
 	hint:SetWrap(true)

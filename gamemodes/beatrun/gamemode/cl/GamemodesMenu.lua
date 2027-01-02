@@ -9,15 +9,21 @@ end
 
 local function Vote(alias) RunConsoleCommand("say", "!votemode " .. alias) end
 
-local function BlockReason(mode, running, isAdmin)
-	if not isAdmin and not mode.votealias then return L("beatrun.gamemodes.adminonly") end
-	-- A successful vote stops the current gamemode by itself, but not the event mode
-	if running and (isAdmin or not running.votealias) then return L("beatrun.toolsmenu.gamemodes.error") end
+-- These block every gamemode
+local function CommonReason()
 	if Course_Name ~= "" then return L("beatrun.gamemodes.stopcourse") end
 	if player.GetCount() < 2 then return L("beatrun.gamemodes.minplayers"):format(2) end
 end
 
-local function AddCard(body, mode, close)
+local function BlockReason(mode, running, isAdmin)
+	if not isAdmin and not mode.votealias then return L("beatrun.gamemodes.adminonly") end
+	-- A successful vote stops the current gamemode by itself, but not the event mode
+	if running and (isAdmin or not running.votealias) then return L("beatrun.toolsmenu.gamemodes.error") end
+
+	return CommonReason()
+end
+
+local function AddCard(body, mode, close, width, common)
 	local isAdmin = LocalPlayer():IsAdmin()
 	local running = Beatrun_GetGamemode()
 	local isRunning = running == mode
@@ -27,7 +33,6 @@ local function AddCard(body, mode, close)
 	card:Dock(TOP)
 	card:DockMargin(0, 0, 0, S(8))
 	card:DockPadding(S(18), S(12), S(14), S(12))
-	card:SetTall(S(24) + draw.GetFontHeight("BeatrunUI") + draw.GetFontHeight("BeatrunUISmall") * 2 + S(6))
 	card.Paint = function(_, w, h) UI.PaintPanel(w, h, nil, isRunning) end
 
 	local text, style, action
@@ -55,7 +60,7 @@ local function AddCard(body, mode, close)
 		local btn = UI.MakeButton(card, "#beatrun.gamemodes." .. text, style)
 		btn:SetWide(math.max(btn:GetWide(), S(130)))
 		btn:Dock(RIGHT)
-		btn:DockMargin(S(12), S(8), 0, S(8))
+		btn:DockMargin(S(12), S(4), 0, S(4))
 		btn:SetEnabled(reason == nil)
 		btn.DoClick = action
 	end
@@ -64,11 +69,24 @@ local function AddCard(body, mode, close)
 
 	UI.MakeLabel(card, mode.label, "BeatrunUI"):Dock(TOP)
 
+	surface.SetFont("BeatrunUISmall")
+
+	local lines = surface.GetTextSize(L(mode.desc)) / (width - S(18 + 14 + 12) - S(150))
+	-- With some space for the words that don't fit and move to the next line
+	lines = lines <= 1 and 1 or math.ceil(lines * 1.1)
+
+	local lineH = draw.GetFontHeight("BeatrunUISmall")
+
 	local desc = UI.MakeLabel(card, mode.desc, "BeatrunUISmall", theme.text.muted)
+	desc:SetWrap(true)
+	desc:SetTall(lineH * lines)
 	desc:Dock(TOP)
 	desc:DockMargin(0, S(3), 0, S(3))
 
-	local status = isRunning and L("beatrun.gamemodes.running") or reason
+	local status = isRunning and L("beatrun.gamemodes.running") or reason ~= common and reason or nil
+
+	card:SetTall(S(30) + draw.GetFontHeight("BeatrunUI") + lineH * (lines + (status and 1 or 0)))
+
 	if status then UI.MakeLabel(card, status, "BeatrunUISmall", isRunning and theme.accent or theme.buttons.danger.t):Dock(TOP) end
 end
 
@@ -93,7 +111,17 @@ function UI.BuildGamemodes(parent, close)
 
 		UI.MakeTitle(body, "#beatrun.toolsmenu.gamemodes.name")
 
-		for _, mode in ipairs(BeatrunGamemodes) do AddCard(body, mode, close) end
+		local common = not Beatrun_GetGamemode() and CommonReason() or nil
+
+		if common then
+			local label = UI.MakeLabel(body, common, "BeatrunUI", CurrentTheme().buttons.danger.t)
+			label:Dock(TOP)
+			label:DockMargin(0, 0, 0, S(12))
+		end
+
+		local width = parent:GetParent():GetWide() - side * 2
+
+		for _, mode in ipairs(BeatrunGamemodes) do AddCard(body, mode, close, width, common) end
 	end
 
 	parent.Think = function()

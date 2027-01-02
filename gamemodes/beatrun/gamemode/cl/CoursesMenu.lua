@@ -4,9 +4,9 @@ local Courses = BeatrunCourses
 local UI = BeatrunUI
 local S, L = UI.S, UI.L
 local PaintWindowBackground = UI.PaintWindowBackground
-local MakeButton = UI.MakeButton
+local MakeButton, MakeLabel = UI.MakeButton, UI.MakeLabel
 
-local BrowsePanel, SettingsPanel
+local SettingsPanel
 
 local function BuildSettingsPage()
 	if not IsValid(SettingsPanel) then return end
@@ -16,22 +16,94 @@ local function BuildSettingsPage()
 	UI.BuildSettings(SettingsPanel)
 end
 
+-- The course started last on this map, until another one is running
+local function BuildLastCourse(panel)
+	local last = Courses.GetLastCourse()
+	if not last or Course_Name ~= "" or BuildMode or not LocalPlayer():IsSuperAdmin() then return end
+
+	local bar = Courses.MakeToolbar(panel)
+
+	Courses.MakeRowButton(bar, "#beatrun.coursesmenu.start", "primary", function()
+		if last.file then return Courses.StartLocalCourse(last.file) end
+
+		Courses.StartOnlineCourse(last)
+	end)
+
+	local best, authortime = Courses.LocalTime(last.crc), tonumber(last.authorTime) or 0
+	local nextmedal = best and (Beatrun_GetMedal(best, authortime) or #BeatrunMedals + 1) - 1 or 0
+
+	if authortime > 0 and nextmedal > 0 then
+		local text = L("beatrun.finish.nextmedal"):format(L("beatrun.medal." .. BeatrunMedals[nextmedal].id), Courses.FormatTime(Beatrun_MedalTime(nextmedal, authortime)))
+
+		MakeLabel(bar, text, "BeatrunUISmall", CurrentTheme().text.muted):Dock(RIGHT)
+	end
+
+	local name = MakeLabel(bar, L("beatrun.coursesmenu.last"):format(last.name))
+	name:Dock(FILL)
+
+	Courses.AddMedal(name, last.crc, authortime)
+end
+
+-- What's going on now and what can be done with it
+local function BuildNowBar(panel)
+	local bar = Courses.MakeToolbar(panel)
+	bar:Dock(BOTTOM)
+
+	local state
+
+	local function State()
+		return string.format("%s %s %s %s", Course_Name, tostring(BuildMode), #buildmode_placed > 0, LocalPlayer():GetNW2Bool("BRCanBuild"))
+	end
+
+	local function Rebuild()
+		state = State()
+
+		bar:Clear()
+
+		local isSuperAdmin = LocalPlayer():IsSuperAdmin()
+		local running = Course_Name ~= ""
+		local status = BuildMode and L("beatrun.coursesmenu.localpage.buildmode") or running and Course_Name or L("beatrun.coursesmenu.localpage.freeplay")
+
+		if isSuperAdmin or LocalPlayer():GetNW2Bool("BRCanBuild") then
+			Courses.MakeRowButton(bar, "#beatrun.coursesmenu.localpage.buildmode", "secondary", function()
+				LocalPlayer():ConCommand("beatrun_buildmode")
+				if IsValid(Courses.Frame) then Courses.Frame:Close() end
+			end)
+
+			if running or BuildMode or #buildmode_placed > 0 then
+				Courses.MakeRowButton(bar, "#beatrun.coursesmenu.localpage.savecourse", "secondary", function() Courses.OpenCourseSaveMenu() end)
+			end
+		end
+
+		if running and isSuperAdmin then
+			Courses.MakeRowButton(bar, "#beatrun.coursesmenu.localpage.freeplay", "secondary", function()
+				if CourseGhost:GetBool() then StopGhostRecording(false, false) end
+				net.Start("Course_Stop")
+				net.SendToServer()
+			end)
+		end
+
+		MakeLabel(bar, L("beatrun.coursesmenu.now") .. ": " .. status):Dock(FILL)
+	end
+
+	bar.Think = function()
+		if state ~= State() then Rebuild() end
+	end
+
+	Rebuild()
+end
+
 -- Returns the function that shows the selected list again
 local function BuildCoursesChrome(panel)
-	local sidebar = UI.MakeSidebar(panel)
-	local lists, current = {}, nil
+	BuildLastCourse(panel)
+	BuildNowBar(panel)
+
+	local tabs = UI.MakeTabBar(panel)
+	local lists = {}
 
 	local content = vgui.Create("DPanel", panel)
 	content:Dock(FILL)
 	content.Paint = nil
-
-	local function Select(key)
-		current = key
-
-		for other, list in pairs(lists) do list.panel:SetVisible(other == key) end
-
-		lists[key].builder()
-	end
 
 	local function AddList(key, label, builder)
 		local listPanel = vgui.Create("DPanel", content)
@@ -39,45 +111,28 @@ local function BuildCoursesChrome(panel)
 		listPanel:SetPaintBackground(false)
 		listPanel:SetVisible(false)
 
-		lists[key] = { panel = listPanel, builder = builder }
+		lists[key] = listPanel
 
-		sidebar:AddButton(label, function() Select(key) end, function() return current == key end)
+		tabs:AddTab(key, label, function()
+			for other, list in pairs(lists) do list:SetVisible(other == key) end
+
+			builder()
+		end)
 
 		return listPanel
 	end
 
-	sidebar:AddGroup("#beatrun.toolsmenu.courses.name")
-
+	Courses.BrowsePanel = AddList("online", "#beatrun.coursesmenu.onlinepage", Courses.BuildOnlinePage)
 	Courses.LocalPanel = AddList("local", "#beatrun.coursesmenu.localpage", Courses.BuildLocalPage)
 	Courses.AutosavePanel = AddList("autosaves", "#beatrun.coursesmenu.localpage.autosaves", Courses.BuildAutosavePage)
-	BrowsePanel = AddList("online", "#beatrun.coursesmenu.onlinepage", Courses.BuildOnlinePage)
-	Courses.CodePanel = AddList("code", "#beatrun.coursesmenu.codepage", Courses.BuildCodePage)
-
-	Courses.BuildOnlineChrome(BrowsePanel)
-
-	local isSuperAdmin = LocalPlayer():IsSuperAdmin()
-
-	sidebar:AddGroup("#beatrun.coursesmenu.now")
-
 	Courses.PracticePanel = AddList("practice", "#beatrun.coursesmenu.practice", Courses.BuildPracticePage)
 
-	sidebar:AddButton("#beatrun.coursesmenu.localpage.buildmode", function()
-		LocalPlayer():ConCommand("beatrun_buildmode")
-		if IsValid(Courses.Frame) then Courses.Frame:Close() end
-	end):SetEnabled(isSuperAdmin or LocalPlayer():GetNW2Bool("BRCanBuild"))
-
-	sidebar:AddButton("#beatrun.coursesmenu.localpage.savecourse", function() Courses.OpenCourseSaveMenu() end)
-
-	sidebar:AddButton("#beatrun.coursesmenu.localpage.freeplay", function()
-		if CourseGhost:GetBool() then StopGhostRecording(false, false) end
-		net.Start("Course_Stop")
-		net.SendToServer()
-	end):SetEnabled(isSuperAdmin)
+	Courses.BuildOnlineChrome(Courses.BrowsePanel)
 
 	-- An empty list is useless, so new players start with the database
-	current = #file.Find(Courses.CoursesPath() .. "*.txt", "DATA") > 0 and "local" or "online"
+	tabs.active = #file.Find(Courses.CoursesPath() .. "*.txt", "DATA") > 0 and "local" or "online"
 
-	return function() Select(current) end
+	return function() tabs:Select(tabs.active) end
 end
 
 local function OpenMenu(startPage)

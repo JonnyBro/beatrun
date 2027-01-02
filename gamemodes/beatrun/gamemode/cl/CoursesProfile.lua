@@ -5,43 +5,8 @@ local UI = BeatrunUI
 local S, L = UI.S, UI.L
 local PaintPanel = UI.PaintPanel
 local MakeButton, MakeLabel, MakeTitle = UI.MakeButton, UI.MakeLabel, UI.MakeTitle
-local MakeScroll = UI.MakeScroll
 
-local currentMap = game.GetMap()
-
-local function BuildProfileCourses(scroll, myCourses)
-	if not IsValid(scroll) then return end
-
-	scroll:Clear()
-
-	if #myCourses == 0 then
-		Courses.MakeMessage(scroll, "#beatrun.coursesmenu.profilepage.nouploadedcourses")
-
-		return
-	end
-
-	for _, v in ipairs(myCourses) do
-		local isOtherMap = v.mapName ~= currentMap
-		local row = Courses.MakeRow(scroll, 64)
-
-		local function Start(edit)
-			if not isOtherMap then return Courses.StartOnlineCourse(v, edit) end
-
-			Courses.OpenConfirmPopup("#beatrun.coursesmenu.onlinepage.start", "#beatrun.coursesmenu.codepage.wrongmap.confirm", function() Courses.StartOnlineCourse(v, edit) end)
-		end
-
-		Courses.MakeRowButton(row, "#beatrun.coursesmenu.start", "primary", function() Start() end)
-		Courses.MakeRowButton(row, "#beatrun.coursesmenu.edit", "secondary", function() Start(true) end):SetEnabled(LocalPlayer():IsSuperAdmin())
-
-		local name = MakeLabel(row, v.name, "BeatrunUI")
-		name:Dock(TOP)
-		Courses.AddMedal(name, v.crc, v.authorTime)
-
-		local info = MakeLabel(row, v.code .. "  |  " .. v.mapName .. "  |  " .. L("beatrun.coursesmenu.version"):format(v.revision) .. "  |  " .. L("beatrun.coursesmenu.downloads"):format(v.downloadCount), "BeatrunUISmall", CurrentTheme().text.muted)
-		info:Dock(TOP)
-	end
-end
-
+local coursesState = {}
 local linkState
 
 local function StopLink()
@@ -213,6 +178,22 @@ local function BuildProfileCard(body)
 
 	avatarHolder.PerformLayout = function(self, w, h) avatar:SetPos(0, math.floor((h - avatarSize) / 2)) end
 
+	local blocks = vgui.Create("DPanel", card)
+	blocks:SetWide(S(600))
+	blocks:Dock(RIGHT)
+	blocks.values = {}
+	blocks.Paint = function(self, w, h)
+		local theme = CurrentTheme()
+		local bw = w / 4
+
+		for num, value in ipairs(self.values) do
+			local x = bw * (num - 0.5)
+
+			draw.SimpleText(value[2], "BeatrunUILarge", x, h / 2, theme.text.primary, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM)
+			draw.SimpleText(L("beatrun.coursesmenu.profilepage.stats." .. value[1]), "BeatrunUISmall", x, h / 2 + S(2), theme.text.muted, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+		end
+	end
+
 	local rank = MakeLabel(card, "★ ...", "BeatrunUILarge")
 	rank:Dock(TOP)
 
@@ -254,7 +235,8 @@ local function BuildProfileCard(body)
 
 		rank:SetText("★ " .. (s.rank and L("beatrun.coursesmenu.profilepage.rank"):format(s.rank) or L("beatrun.coursesmenu.profilepage.unranked")))
 		nameRow:SetText((data.user and data.user.username or LocalPlayer():Nick()) .. " | " .. L("beatrun.coursesmenu.profilepage.points"):format(s.points or 0))
-		stats:SetText(L("beatrun.coursesmenu.profilepage.stats.short"):format(s.worldRecords or 0, s.completed or 0, s.courses or 0, s.downloads or 0))
+		stats:SetText("")
+		blocks.values = { { "records", s.worldRecords or 0 }, { "finished", s.completed or 0 }, { "uploaded", s.courses or 0 }, { "downloads", s.downloads or 0 } }
 	end, function(err)
 		if IsValid(stats) then stats:SetText("#beatrun.coursesmenu.profilepage.statsfailed") end
 		print("> /api/users/profile\nError: ", err)
@@ -280,7 +262,7 @@ local function BuildProfileSignIn(body)
 		code:DockMargin(0, 0, 0, S(10))
 	end
 
-	local msg = MakeLabel(card, waiting and "#beatrun.coursesmenu.signin.waiting" or "#beatrun.coursesmenu.profilepage.message", "AEUIDefault", CurrentTheme().text.muted)
+	local msg = MakeLabel(card, waiting and "#beatrun.coursesmenu.signin.waiting" or "#beatrun.coursesmenu.profilepage.message", "BeatrunUISmall", CurrentTheme().text.muted)
 	msg:Dock(TOP)
 	msg:SetWrap(true)
 	msg:SetAutoStretchVertical(true)
@@ -385,14 +367,19 @@ function Courses.BuildProfilePage()
 
 		MakeTitle(body, "#beatrun.coursesmenu.profilepage.mycourses")
 
-		local scroll = MakeScroll(body)
+		local holder = vgui.Create("DPanel", body)
+		holder:Dock(FILL)
+		-- The browser has its own margins
+		holder:DockMargin(-S(12), 0, -S(20), -S(20))
+		holder.Paint = nil
 
-		Courses.MakeMessage(scroll, "#beatrun.coursesmenu.loading")
+		local browser = Courses.MakeBrowser(holder, coursesState)
+		browser:SetMessage("#beatrun.coursesmenu.loading")
 
 		local steamId = LocalPlayer():SteamID64()
 
 		http.Fetch(Courses.SiteUrl() .. "/api/courses/search?limit=100&author=" .. steamId, function(listBody, _, _, listCode)
-			if not IsValid(scroll) then return end
+			if not IsValid(holder) then return end
 
 			local listRes = util.JSONToTable(listBody or "")
 			local items = listRes and listRes.data and listRes.data.items
@@ -400,20 +387,21 @@ function Courses.BuildProfilePage()
 			if listCode ~= 200 or not items then
 				Courses.LogApiError("/api/courses/search", listCode, listBody, listRes)
 
-				scroll:Clear()
-
-				Courses.MakeMessage(scroll, "#beatrun.coursesmenu.notification.fetch.failed", CurrentTheme().buttons.danger.t)
-
-				return
+				return browser:SetMessage("#beatrun.coursesmenu.notification.fetch.failed", CurrentTheme().buttons.danger.t)
 			end
+
+			if #items == 0 then return browser:SetMessage("#beatrun.coursesmenu.profilepage.nouploadedcourses") end
 
 			local myCourses = {}
 			for _, course in ipairs(items) do
-				myCourses[#myCourses + 1] = Courses.ToMenuCourse(course)
+				myCourses[#myCourses + 1] = Courses.MakeOnlineItem(Courses.ToMenuCourse(course), true)
 			end
 
-			BuildProfileCourses(scroll, myCourses)
-		end, function(err) print("> /api/courses/search\nError: ", err) end)
+			browser:SetItems(myCourses)
+		end, function(err)
+			if IsValid(holder) then browser:SetMessage("#beatrun.coursesmenu.notification.openconsole", CurrentTheme().buttons.danger.t) end
+			print("> /api/courses/search\nError: ", err)
+		end)
 	end, function(err)
 		if IsValid(loading) then loading:SetText("#beatrun.coursesmenu.notification.openconsole") end
 		print("> /api/key/validate\nError: ", err)

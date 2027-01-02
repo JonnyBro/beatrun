@@ -96,7 +96,7 @@ end
 local function ShowBannedPopup(reason)
 	local frame = Courses.CreatePopup("#beatrun.coursesmenu.banned.title", 520, 240)
 
-	Courses.MakePopupButtons(frame, {
+	Courses.MakeButtonRow(frame, {
 		{
 			text = "#beatrun.coursesmenu.banned.opensite",
 			style = "primary",
@@ -193,7 +193,8 @@ local function FetchAndSaveCourse(course)
 	end, headers)
 end
 
-local function FetchAndStartCourse(code, edit)
+local function FetchAndStartCourse(v, edit)
+	local code = v.code
 	local headers = {
 		code = code,
 		format = "2"
@@ -225,6 +226,8 @@ local function FetchAndStartCourse(code, edit)
 			Courses.localCourseFile = nil
 
 			Courses.RememberCourseCode(code, data)
+			if not edit then Courses.SetLastCourse({ code = code, name = v.name, workshopId = v.workshopId, crc = v.crc, authorTime = v.authorTime }) end
+
 			BeatrunUI.Notify(language.GetPhrase("#beatrun.coursesmenu.notification.startingcourse"):format(code), NOTIFY_GENERIC, 4)
 		end)
 	end, function(err)
@@ -315,7 +318,7 @@ function Courses.StartOnlineCourse(v, edit)
 	if v.workshopId and not steamworks.IsSubscribed(v.workshopId) then
 		local frame = Courses.CreatePopup("#beatrun.coursesmenu.onlinepage.start", 560, 220)
 
-		Courses.MakePopupButtons(frame, {
+		Courses.MakeButtonRow(frame, {
 			{
 				text = "#beatrun.coursesmenu.onlinepage.openworkshop",
 				style = "primary",
@@ -328,7 +331,7 @@ function Courses.StartOnlineCourse(v, edit)
 				text = "#beatrun.coursesmenu.onlinepage.iknowwhatimdoing",
 				style = "danger",
 				onClick = function()
-					FetchAndStartCourse(v.code, edit)
+					FetchAndStartCourse(v, edit)
 
 					Courses.ClosePopup()
 
@@ -342,7 +345,7 @@ function Courses.StartOnlineCourse(v, edit)
 		return
 	end
 
-	FetchAndStartCourse(v.code, edit)
+	FetchAndStartCourse(v, edit)
 
 	if IsValid(Courses.Frame) then Courses.Frame:Close() end
 end
@@ -380,12 +383,55 @@ function Courses.ToMenuCourse(data)
 		players = data.players or 0,
 		checkpoints = data.checkpoints,
 		bestTime = data.bestTime,
+		speedLimit = data.speedLimit,
 		uploadedAt = os.date("%Y-%m-%d %H:%M", (data.uploadedAt or 0) / 1000),
 		uploadedBy = {
 			steamId = author.steamId,
 			username = author.username or author.steamId
 		}
 	}
+end
+
+local infocache = {}
+
+-- The lists from the site don't have the record, players and checkpoints. Without an answer onDone gets nothing
+function Courses.FetchInfo(code, onDone)
+	local cached = infocache[code]
+	if cached and CurTime() - cached.at < Courses.CACHE_LIFETIME then return onDone(cached.course) end
+
+	http.Fetch(Courses.SiteUrl() .. "/api/courses/info/" .. Courses.UrlEncode(code), function(body, _, _, status)
+		local res = util.JSONToTable(body or "")
+
+		if status ~= 200 or not res or not istable(res.data) then
+			Courses.LogApiError("/api/courses/info/" .. code, status, body, res)
+
+			return onDone()
+		end
+
+		local course = Courses.ToMenuCourse(res.data)
+		infocache[code] = { course = course, at = CurTime() }
+
+		onDone(course)
+	end, function(err)
+		print("> /api/courses/info/" .. code .. "\nError: ", err)
+
+		onDone()
+	end)
+end
+
+cvars.AddChangeCallback("Beatrun_Domain", function() infocache = {} end, "BeatrunCourseInfo")
+
+local LAST_COURSE = "Beatrun_LastCourse_" .. currentMap
+
+-- It has a code or a file
+function Courses.SetLastCourse(course) cookie.Set(LAST_COURSE, util.TableToJSON(course)) end
+
+function Courses.GetLastCourse()
+	local course = util.JSONToTable(cookie.GetString(LAST_COURSE, ""))
+	if not course or not isstring(course.name) then return end
+	if course.file and not file.Exists(Courses.CoursesPath() .. course.file, "DATA") then return end
+
+	return course
 end
 
 local function GetRunSettings()

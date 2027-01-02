@@ -4,10 +4,10 @@ local Courses = BeatrunCourses
 local UI = BeatrunUI
 local S, L = UI.S, UI.L
 local MakeButton, MakeLabel = UI.MakeButton, UI.MakeLabel
-local MakeTextEntry, MakeScroll = UI.MakeTextEntry, UI.MakeScroll
+local MakeTextEntry = UI.MakeTextEntry
 
 local currentMap = game.GetMap()
-local List, OnlinePager
+local Browser, OnlinePager
 
 local isCurrentMapOnly = true
 
@@ -24,6 +24,8 @@ local onlineState = {
 	at = 0
 }
 
+local browserState = {}
+
 local function FetchOnlinePage()
 	onlineState.request = onlineState.request + 1
 	onlineState.status = "loading"
@@ -31,7 +33,10 @@ local function FetchOnlinePage()
 	local request = onlineState.request
 	local params = { "limit=" .. ONLINE_PAGE_SIZE, "page=" .. onlineState.page, "sort=newest" }
 
-	if isCurrentMapOnly then params[#params + 1] = "map=" .. Courses.UrlEncode(currentMap) end
+	-- The search also looks for codes, and the map of a course found by its code doesn't matter
+	local isCode = string.match(onlineState.query, "^%w+%-[%w%-]*%w$")
+
+	if isCurrentMapOnly and not isCode then params[#params + 1] = "map=" .. Courses.UrlEncode(currentMap) end
 	if onlineState.query ~= "" then params[#params + 1] = "q=" .. Courses.UrlEncode(onlineState.query) end
 
 	Courses.BuildOnlinePage()
@@ -76,106 +81,98 @@ local function SetOnlinePage(page)
 	FetchOnlinePage()
 end
 
-local function BuildOnlineEntry(v)
+local function ShowOnlineCourse(details, v, isOwn, isLoading)
 	local isOtherMap = v.mapName ~= currentMap
-	local previewW, _previewH = S(178), S(100)
+	local isAdmin = LocalPlayer():IsSuperAdmin()
+	local unknown = isLoading and "..." or "-"
 
-	local row = Courses.MakeRow(List, 120)
-	row:DockPadding(S(10) + previewW + S(14), S(10), S(12), S(10))
+	local function Start(edit)
+		if not isOtherMap then return Courses.StartOnlineCourse(v, edit) end
 
-	local rowPaint = row.Paint
-
-	row.Paint = function(self, w, h)
-		rowPaint(self, w, h)
-		Courses.DrawCoursePreview(v, S(10), S(10), previewW, h - S(20))
+		Courses.OpenConfirmPopup("#beatrun.coursesmenu.onlinepage.start", "#beatrun.coursesmenu.codepage.wrongmap.confirm", function() Courses.StartOnlineCourse(v, edit) end)
 	end
 
-	local side = vgui.Create("DPanel", row)
-	side:SetWide(S(220))
-	side:Dock(RIGHT)
-	side.Paint = nil
+	local rows = { { "record", v.bestTime and Courses.FormatTime(v.bestTime) or unknown } }
 
-	local authorRow = vgui.Create("DPanel", side)
-	authorRow:SetTall(S(26))
-	authorRow:Dock(TOP)
-	authorRow.Paint = nil
+	Courses.AddLocalTime(rows, v.crc, v.authorTime)
 
-	if v.uploadedBy.steamId then
-		local avatar = vgui.Create("AvatarImage", authorRow)
-		avatar:SetSteamID(v.uploadedBy.steamId, 32)
-		avatar:SetWide(S(26))
-		avatar:Dock(LEFT)
-		avatar:DockMargin(0, 0, S(8), 0)
+	if v.authorTime then table.insert(rows, { "authortime", Courses.FormatTime(v.authorTime) }) end
+
+	table.insert(rows, { "checkpoints", tostring(v.checkpoints or unknown) })
+
+	if v.speedLimit and v.speedLimit > 0 then table.insert(rows, { "speed", tostring(v.speedLimit) }) end
+
+	table.insert(rows, { "players", isLoading and unknown or tostring(v.players) })
+	table.insert(rows, { "downloads", tostring(v.downloadCount) })
+	table.insert(rows, { "code", v.code, function(link) Courses.CopyCode(link, v.code) end })
+	table.insert(rows, { "map", v.mapName, v.workshopId and function() gui.OpenURL("https://steamcommunity.com/sharedfiles/filedetails/?id=" .. v.workshopId) end })
+
+	if not isOwn then
+		table.insert(rows, { "author", v.uploadedBy.username or "?", v.uploadedBy.steamId and function() gui.OpenURL("https://steamcommunity.com/profiles/" .. v.uploadedBy.steamId) end })
 	end
 
-	local authorLink = Courses.MakeLink(authorRow, v.uploadedBy.username or "?", "BeatrunUISmall", v.uploadedBy.steamId and function() gui.OpenURL("https://steamcommunity.com/profiles/" .. v.uploadedBy.steamId) end, CurrentTheme().text.primary)
-	authorLink:Dock(FILL)
+	table.insert(rows, { "uploaded", v.uploadedAt })
+	table.insert(rows, { "version", tostring(v.revision) })
 
-	local downloadBtn = MakeButton(side, "#beatrun.coursesmenu.onlinepage.download", "secondary")
-	downloadBtn:Dock(BOTTOM)
-	downloadBtn:DockMargin(0, S(6), 0, 0)
-	downloadBtn.DoClick = function() Courses.DownloadOnlineCourse(v) end
+	local buttons = {}
 
-	if Courses.IsCourseDownloaded(v) then downloadBtn:SetText("#beatrun.coursesmenu.onlinepage.overwrite") end
+	if isOwn then
+		table.insert(buttons, { text = "#beatrun.coursesmenu.edit", style = "secondary", enabled = isAdmin, onClick = function() Start(true) end })
+	else
+		table.insert(buttons, { text = Courses.IsCourseDownloaded(v) and "#beatrun.coursesmenu.onlinepage.overwrite" or "#beatrun.coursesmenu.onlinepage.download", style = "secondary", onClick = function() Courses.DownloadOnlineCourse(v) end })
+	end
 
-	local startBtn = MakeButton(side, "#beatrun.coursesmenu.onlinepage.start", "primary")
-	startBtn:Dock(BOTTOM)
-	startBtn.DoClick = function()
-		if isOtherMap then
-			Courses.OpenConfirmPopup("#beatrun.coursesmenu.onlinepage.start", "#beatrun.coursesmenu.codepage.wrongmap.confirm", function() Courses.StartOnlineCourse(v) end)
-			return
+	table.insert(buttons, { text = "#beatrun.coursesmenu.codepage.website", style = "secondary", onClick = function() gui.OpenURL(Courses.SiteUrl() .. "/course/" .. v.code) end })
+
+	Courses.ShowDetails(details, {
+		course = v,
+		name = v.name or v.code,
+		id = v.crc,
+		authortime = v.authorTime,
+		warning = isOtherMap and L("beatrun.coursesmenu.codepage.wrongmap"):format(v.mapName, currentMap) or nil,
+		start = { enabled = isAdmin, onClick = function() Start() end },
+		buttons = buttons,
+		rows = rows
+	})
+end
+
+function Courses.MakeOnlineItem(v, isOwn)
+	return {
+		id = v.code,
+		name = v.name or v.code,
+		note = v.mapName ~= currentMap and v.mapName or not isOwn and v.uploadedBy.username or nil,
+		medalid = v.crc,
+		authortime = v.authorTime,
+		build = function(details)
+			-- A cached answer comes right away
+			local done = false
+
+			Courses.FetchInfo(v.code, function(full)
+				done = true
+
+				if IsValid(details) and details.shown == v.code then ShowOnlineCourse(details, full or v, isOwn) end
+			end)
+
+			if not done then ShowOnlineCourse(details, v, isOwn, true) end
 		end
-
-		Courses.StartOnlineCourse(v)
-	end
-
-	local name = MakeLabel(row, v.name, "BeatrunUILarge")
-	name:Dock(TOP)
-	Courses.AddMedal(name, v.crc, v.authorTime)
-
-	local codeRow = vgui.Create("DPanel", row)
-	codeRow:SetTall(draw.GetFontHeight("BeatrunUI"))
-	codeRow:Dock(TOP)
-	codeRow.Paint = nil
-
-	Courses.CopyCodeLink(codeRow, v.code):Dock(LEFT)
-
-	local mapLink = Courses.MakeLink(codeRow, "  |  " .. v.mapName, "BeatrunUI", v.workshopId and function() gui.OpenURL("https://steamcommunity.com/sharedfiles/filedetails/?id=" .. v.workshopId) end)
-	mapLink:Dock(LEFT)
-
-	local info = MakeLabel(row, L("beatrun.coursesmenu.uploadedat"):format(v.uploadedAt) .. "  |  " .. L("beatrun.coursesmenu.version"):format(v.revision) .. "  |  " .. L("beatrun.coursesmenu.downloads"):format(v.downloadCount), "BeatrunUISmall", CurrentTheme().text.muted)
-	info:Dock(BOTTOM)
+	}
 end
 
 function Courses.BuildOnlinePage()
-	if not IsValid(List) then return end
-
-	List:Clear()
+	if not IsValid(Courses.BrowsePanel) or not Browser then return end
 
 	if onlineState.status == "idle" or onlineState.status == "done" and CurTime() - (onlineState.at or 0) > Courses.CACHE_LIFETIME then return FetchOnlinePage() end
 	if IsValid(OnlinePager) then OnlinePager:Update() end
 
-	if onlineState.status == "loading" and not onlineState.items then
-		Courses.MakeMessage(List, "#beatrun.coursesmenu.loading")
+	if onlineState.status == "loading" and not onlineState.items then return Browser:SetMessage("#beatrun.coursesmenu.loading") end
+	if onlineState.status == "error" then return Browser:SetMessage("#beatrun.coursesmenu.notification.fetch.failed", CurrentTheme().buttons.danger.t) end
+	if not onlineState.items or #onlineState.items == 0 then return Browser:SetMessage("#beatrun.coursesmenu.onlinepage.empty") end
 
-		return
-	end
+	local items = {}
 
-	if onlineState.status == "error" then
-		Courses.MakeMessage(List, "#beatrun.coursesmenu.notification.fetch.failed", CurrentTheme().buttons.danger.t)
+	for _, v in ipairs(onlineState.items) do table.insert(items, Courses.MakeOnlineItem(v)) end
 
-		return
-	end
-
-	if not onlineState.items or #onlineState.items == 0 then
-		Courses.MakeMessage(List, "#beatrun.coursesmenu.onlinepage.empty")
-
-		return
-	end
-
-	for _, v in ipairs(onlineState.items) do
-		BuildOnlineEntry(v)
-	end
+	Browser:SetItems(items)
 end
 
 cvars.AddChangeCallback("Beatrun_Domain", function()
@@ -183,7 +180,7 @@ cvars.AddChangeCallback("Beatrun_Domain", function()
 	onlineState.items = nil
 end, "BeatrunOnlineCourses")
 
-function Courses.BuildOnlineChrome(panel)
+local function BuildOnlineHeader(panel)
 	local bar = Courses.MakeToolbar(panel)
 
 	local mapBtn = MakeButton(bar, "", "secondary")
@@ -256,7 +253,6 @@ function Courses.BuildOnlineChrome(panel)
 		prevBtn:SetEnabled(not loading and onlineState.page > 1)
 		nextBtn:SetEnabled(not loading and onlineState.page < onlineState.pages)
 	end
-
-	List = MakeScroll(panel)
-	List:DockMargin(S(20), S(16), S(10), 0)
 end
+
+function Courses.BuildOnlineChrome(panel) Browser = Courses.MakeBrowser(panel, browserState, BuildOnlineHeader) end
