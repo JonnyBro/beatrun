@@ -153,6 +153,8 @@ local meta = FindMetaTable("Player")
 if SERVER then
 	function meta:DataTheft_Bank()
 		local dbtbl = ents.FindByClass("br_databank")
+		if #dbtbl > 1 then table.RemoveByValue(dbtbl, self:GetNW2Entity("DataBank")) end
+
 		local bank = dbtbl[math.random(#dbtbl)]
 
 		if bank then
