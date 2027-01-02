@@ -7,6 +7,7 @@ local PaintWindowBackground = UI.PaintWindowBackground
 local MakeButton, MakeLabel = UI.MakeButton, UI.MakeLabel
 
 local SettingsPanel
+local lastPage, lastTab = "courses", nil
 
 local function BuildSettingsPage()
 	if not IsValid(SettingsPanel) then return end
@@ -116,6 +117,8 @@ local function BuildCoursesChrome(panel)
 		lists[key] = listPanel
 
 		tabs:AddTab(key, label, function()
+			lastTab = key
+
 			for other, list in pairs(lists) do list:SetVisible(other == key) end
 
 			builder()
@@ -132,7 +135,7 @@ local function BuildCoursesChrome(panel)
 	Courses.BuildOnlineChrome(Courses.BrowsePanel)
 
 	-- An empty list is useless, so new players start with the database
-	tabs.active = #file.Find(Courses.CoursesPath() .. "*.txt", "DATA") > 0 and "local" or "online"
+	tabs.active = lastTab or #file.Find(Courses.CoursesPath() .. "*.txt", "DATA") > 0 and "local" or "online"
 
 	return function() tabs:Select(tabs.active) end
 end
@@ -201,6 +204,8 @@ local function OpenMenu(startPage)
 	local function SelectPage(key)
 		local page = pages[key] or pages.courses
 		activePage = page
+		lastPage = key
+
 		for _, p in pairs(pages) do
 			p.panel:SetVisible(p == page)
 		end
@@ -252,7 +257,7 @@ local function OpenMenu(startPage)
 
 	Courses.ProfilePanel = AddPage("profile", "#beatrun.coursesmenu.profilepage", Courses.BuildProfilePage)
 	SettingsPanel = AddPage("settings", "#beatrun.coursesmenu.settings", BuildSettingsPage)
-	timer.Simple(0, function() if IsValid(Courses.Frame) then SelectPage(startPage or "courses") end end)
+	timer.Simple(0, function() if IsValid(Courses.Frame) then SelectPage(startPage or lastPage) end end)
 end
 
 BeatrunUI.OpenCourseSave = Courses.OpenCourseSaveMenu
