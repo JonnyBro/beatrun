@@ -5,7 +5,7 @@ ENT.Author = ""
 ENT.Category = "Beatrun"
 
 ENT.Information = ""
-ENT.Spawnable = true
+ENT.Spawnable = false
 ENT.RenderGroup = RENDERGROUP_TRANSLUCENT
 
 AddCSLuaFile()
@@ -17,6 +17,8 @@ function ENT:SetupDataTables()
 end
 
 local minb, maxb = Vector(-75, -75, 0), Vector(75, 75, 100)
+ENT.ZoneMins, ENT.ZoneMaxs = minb, maxb
+
 local handlemin, handlemax = Vector(-8, -8, 0), Vector(8, 8, 16)
 
 function ENT:Initialize()

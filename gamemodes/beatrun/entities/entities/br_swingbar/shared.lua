@@ -5,7 +5,7 @@ ENT.Author = ""
 ENT.Category = "Beatrun"
 ENT.Information = ""
 
-ENT.Spawnable = true
+ENT.Spawnable = false
 ENT.RenderGroup = RENDERGROUP_OPAQUE
 
 AddCSLuaFile()
